@@ -24,7 +24,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import { Eye, EyeOff, Save, RefreshCw, Key, CheckCircle, XCircle, Loader2, Trash2, Plus, AlertCircle, Copy, Check, ChevronDown, ChevronsUpDown, Rocket, FlaskConical, ShieldAlert } from "lucide-react"
-import { SiStripe, SiPaypal, SiResend, SiScaleway, SiGithub, SiGoogle, SiFacebook, SiDropbox } from "react-icons/si"
+import { SiStripe, SiPaypal, SiResend, SiScaleway, SiGithub, SiGoogle, SiFacebook, SiDropbox, SiNotion } from "react-icons/si"
 import { notify } from "@/lib/notify"
 import { Badge } from "@/components/ui/badge"
 import { McpTokensCard } from "@/components/admin/mcp-tokens-card"
@@ -70,6 +70,7 @@ const serviceCategories = [
       { id: "google-drive", name: "Google Drive", icon: "google", type: "storage", description: "Document Storage Connector" },
       { id: "dropbox", name: "Dropbox", icon: "dropbox", type: "storage", description: "Document Storage Connector" },
       { id: "microsoft-sharepoint", name: "Microsoft SharePoint", icon: "microsoft", type: "storage", description: "Document Storage Connector" },
+      { id: "notion", name: "Notion", icon: "notion", type: "storage", description: "Document Connector" },
     ]
   },
 ]
@@ -136,6 +137,10 @@ function ServiceIcon({ service, size = "sm" }: { service: (typeof services)[0]; 
 
   if (service.id === "dropbox") {
     return <SiDropbox className={sizeClass} color="#0061FF" />
+  }
+
+  if (service.id === "notion") {
+    return <SiNotion className={sizeClass} color="currentColor" />
   }
 
   // Microsoft - Official colors (also used for the microsoft-sharepoint
@@ -252,6 +257,11 @@ export default function AdminApiPage() {
     redirectUri: "",
   })
   const [dropboxConfig, setDropboxConfig] = useState({
+    clientId: "",
+    clientSecret: "",
+    redirectUri: "",
+  })
+  const [notionConfig, setNotionConfig] = useState({
     clientId: "",
     clientSecret: "",
     redirectUri: "",
@@ -389,6 +399,13 @@ export default function AdminApiPage() {
                 redirectUri: data.data.metadata?.redirectUri || "",
               })
               break
+            case "notion":
+              setNotionConfig({
+                clientId: data.data.config.clientId || "",
+                clientSecret: data.data.config.clientSecret || "",
+                redirectUri: data.data.metadata?.redirectUri || "",
+              })
+              break
             case "microsoft-sharepoint":
               setMicrosoftSharepointConfig({
                 clientId: data.data.config.clientId || "",
@@ -420,6 +437,7 @@ export default function AdminApiPage() {
     setMicrosoftConfig({ clientId: "", clientSecret: "", tenant: "common", redirectUri: "" })
     setGoogleDriveConfig({ clientId: "", clientSecret: "", redirectUri: "" })
     setDropboxConfig({ clientId: "", clientSecret: "", redirectUri: "" })
+    setNotionConfig({ clientId: "", clientSecret: "", redirectUri: "" })
     setMicrosoftSharepointConfig({ clientId: "", clientSecret: "", tenant: "common", redirectUri: "" })
     setShowKey(false)
     setShowSecretKey(false)
@@ -708,6 +726,13 @@ export default function AdminApiPage() {
           }
           config = dropboxConfig
           metadata = { redirectUri: dropboxConfig.redirectUri }
+          break
+        case "notion":
+          if (!notionConfig.clientId || !notionConfig.clientSecret) {
+            throw new Error("Client ID and Client Secret are required")
+          }
+          config = notionConfig
+          metadata = { redirectUri: notionConfig.redirectUri }
           break
         case "microsoft-sharepoint":
           if (!microsoftSharepointConfig.clientId || !microsoftSharepointConfig.clientSecret) {
@@ -1715,6 +1740,63 @@ export default function AdminApiPage() {
                 value={msConfig.redirectUri}
                 onChange={(e) => setMsConfig({ ...msConfig, redirectUri: e.target.value })}
               />
+            </div>
+          </div>
+        )
+      }
+
+      case "notion": {
+        const notionCallbackUrl = typeof window !== "undefined"
+          ? `${window.location.origin}/api/auth/oauth/notion/callback`
+          : `${process.env.NEXT_PUBLIC_APP_URL || "https://yourdomain.com"}/api/auth/oauth/notion/callback`
+        return (
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label className="text-sm font-semibold">Redirect URI *</Label>
+              <div className="flex gap-2">
+                <Input value={notionCallbackUrl} readOnly className="font-mono text-xs" />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="shrink-0"
+                  onClick={() => {
+                    navigator.clipboard.writeText(notionCallbackUrl)
+                    setCopiedUrl(true)
+                    setTimeout(() => setCopiedUrl(false), 2000)
+                    notify.success("Copied!", { description: "URL copied to clipboard", duration: 2000 })
+                  }}
+                >
+                  {copiedUrl ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Paste this exact URL in your Notion public integration (notion.so/profile/integrations → OAuth domain and URIs).
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label>OAuth Client ID *</Label>
+              <Input
+                type="text"
+                placeholder="Notion OAuth client ID"
+                value={notionConfig.clientId}
+                onChange={(e) => setNotionConfig({ ...notionConfig, clientId: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>OAuth Client Secret *</Label>
+              <div className="relative">
+                <Input
+                  type={showSecretKey ? "text" : "password"}
+                  placeholder="secret_..."
+                  value={notionConfig.clientSecret}
+                  onChange={(e) => setNotionConfig({ ...notionConfig, clientSecret: e.target.value })}
+                  className="pr-10"
+                />
+                <button type="button" onClick={() => setShowSecretKey(!showSecretKey)} className="absolute right-3 top-2.5 cursor-pointer text-gray-500 hover:text-gray-700">
+                  {showSecretKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
           </div>
         )

@@ -23,7 +23,7 @@ export interface OAuthConfig {
 export type OAuthProvider = 'github' | 'google' | 'facebook' | 'microsoft' | 'linkedin'
   // Document storage connectors (2026-08-30) -- same OAuth mechanics, different purpose:
   // a user grants file access, this never creates/authenticates a NeoSaaS session.
-  | 'google-drive' | 'dropbox' | 'microsoft-sharepoint';
+  | 'google-drive' | 'dropbox' | 'microsoft-sharepoint' | 'notion';
 
 /**
  * Structure des credentials OAuth stockés en DB (cryptés)
@@ -79,6 +79,7 @@ export interface OAuthTokenResponse {
   expiresIn?: number;
   scope?: string;
   tokenType?: string;
+  raw?: Record<string, unknown>; // provider-specific extras (Notion workspace identity)
 }
 
 /**

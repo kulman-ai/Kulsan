@@ -11,6 +11,7 @@ import { microsoftOAuthProvider } from "./providers/microsoft";
 import { googleDriveOAuthProvider } from "./providers/google-drive";
 import { dropboxOAuthProvider } from "./providers/dropbox";
 import { microsoftSharepointOAuthProvider } from "./providers/microsoft-sharepoint";
+import { notionOAuthProvider } from "./providers/notion";
 import type { OAuthProvider } from "./types";
 import type { BaseOAuthProvider } from "./base-provider";
 
@@ -29,6 +30,7 @@ export const oauthProviders: Record<OAuthProvider, BaseOAuthProvider> = {
   "google-drive": googleDriveOAuthProvider,
   dropbox: dropboxOAuthProvider,
   "microsoft-sharepoint": microsoftSharepointOAuthProvider,
+  notion: notionOAuthProvider,
 };
 
 /**
