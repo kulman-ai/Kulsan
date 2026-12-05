@@ -1,10 +1,10 @@
 import { BookOpen, Calculator, Search, Wrench } from "lucide-react"
-import { ACTIVE_RULE } from "@/lib/kulsan/rules"
+import { OFFLINE_DEMO_RULE as ACTIVE_RULE } from "@/lib/kulsan/rules"
 import type { Attachment, CompanyCard, DraftCard, FeedDraft, Skill, Source } from "./types"
 
 // Offline fallback for POST /api/kulsan/ask, used only when no AI is wired (RM10: shown as Demo mode).
 
-export { ACTIVE_RULE } from "@/lib/kulsan/rules"
+export { ACTIVE_RULE }
 
 // RM10: everything below is demo data, flagged as such in the panel.
 export const COMPANY_CARDS = {

@@ -24,11 +24,21 @@ export interface KnownItem {
 export type AskPanelItem =
   | { type: "proposal"; knowledgeId: string; title: string; content: string; kind: string; reason: string | null }
   | { type: "known"; item: KnownItem }
-  | { type: "rule"; key: string; version: number }
+  | { type: "rule"; key: string; version: number; rule: RuleSnapshot }
   | { type: "quote"; amount: number; cost: number; margin: number; threshold: number; admissible: boolean }
   | { type: "contradiction"; topic: string; sides: [KnownItem, KnownItem] }
   | { type: "handover"; tool: string }
   | { type: "odoo"; key: string; resource: string; label: string; rows: OdooCardRow[]; count: number; totals: OdooCardTotal[]; totalsComplete: boolean }
+
+/** Active harness rule as shown on the panel card. */
+export interface RuleSnapshot {
+  label: string
+  value: number
+  version: number
+  approvedBy: string | null
+  approvedAt: string | null
+  previous: { value: number; version: number } | null
+}
 
 /** Read-only row of the "From your Odoo" card: already reduced to what the card shows. */
 export interface OdooCardRow {
@@ -55,4 +65,15 @@ export interface AskResponse {
 export interface AskHistoryMessage {
   role: "user" | "assistant"
   text: string
+}
+
+export type AskMode = "employee" | "leader"
+
+/** Shape of POST /api/kulsan/ask in leader mode. */
+export interface LeaderAnswer {
+  message: string
+  sources: AskSource[]
+  missingData: string[]
+  actions: string[]
+  harnessVersion: string
 }

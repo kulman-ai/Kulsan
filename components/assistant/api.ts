@@ -48,7 +48,7 @@ function toReply(res: AskResponse): Reply {
         remote: true,
       } satisfies Omit<DraftCard, "id">
     } else if (p.type === "known") feed.push({ type: "known", key: p.item.id, card: toCompanyCard(p.item) })
-    else if (p.type === "rule") feed.push({ type: "rule", key: "rule-margin" })
+    else if (p.type === "rule") feed.push({ type: "rule", key: "rule-margin", rule: p.rule })
     else if (p.type === "quote") feed.push({ type: "quote", key: `quote-${p.amount}-${p.cost}`, amount: p.amount, cost: p.cost, margin: p.margin, threshold: p.threshold, admissible: p.admissible })
     else if (p.type === "contradiction") {
       feed.push({ type: "contradiction", key: `contra-${p.sides[0].id}-${p.sides[1].id}`, topic: p.topic, sides: [toCompanyCard(p.sides[0]), toCompanyCard(p.sides[1])] })
