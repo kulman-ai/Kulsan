@@ -22,6 +22,7 @@ import {
   Layers,
   LayoutGrid,
   Plug,
+  Sparkles,
   FolderOpen,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -40,6 +41,12 @@ const catalogueItem = {
   name: "Catalog",
   href: "/dashboard",
   icon: LayoutGrid,
+}
+
+const assistantItem = {
+  name: "My Kulsan",
+  href: "/dashboard/assistant",
+  icon: Sparkles,
 }
 
 const connectorsItem = {
@@ -233,6 +240,7 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
 
   const serviceItems: NavItem[] = [
     catalogueItem,
+    assistantItem,
     { name: "Document", href: "/dashboard/documents", icon: FolderOpen },
     connectorsItem,
   ]

@@ -60,6 +60,14 @@ function GoogleDriveLogo() {
   )
 }
 
+function OdooLogo() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
+      <circle cx="12" cy="12" r="7.5" fill="none" stroke="#714B67" strokeWidth="3.5" />
+    </svg>
+  )
+}
+
 function DropboxLogo() {
   return (
     <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
@@ -115,6 +123,14 @@ const CONNECTORS: Connector[] = [
     logo: <BarChart3 className="h-6 w-6 text-blue-600" />,
     description:
       "Link your company's DataForSEO account: rankings, keywords and SEO analysis for your agents. Uses the API credentials from app.dataforseo.com (API Access).",
+  },
+  {
+    id: "odoo",
+    name: "Odoo",
+    scope: "group",
+    logo: <OdooLogo />,
+    description:
+      "Connect your company's Odoo: customers, quotes, sales orders and invoices, read-only, so your agents work with real figures. Uses your Odoo URL, database and an API key.",
   },
   {
     id: "google-drive",
