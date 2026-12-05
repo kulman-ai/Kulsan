@@ -8,6 +8,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { storageOrigin } from "@/lib/storage/document-sources";
 import { getCurrentUser } from "@/lib/auth/server";
 import { dropboxOAuthProvider } from "@/lib/oauth/providers/dropbox";
 import { notionOAuthProvider } from "@/lib/oauth/providers/notion";
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const config = await impl.getConfiguration("production", request.url);
+  const config = await impl.getConfiguration("production", storageOrigin(request));
   if (!config) {
     return NextResponse.json({ error: `${provider} is not configured (admin/api)` }, { status: 503 });
   }

@@ -14,6 +14,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { storageOrigin } from "@/lib/storage/document-sources";
 import { getCurrentUser } from "@/lib/auth/server";
 import { db } from "@/db";
 import { oauthConnections } from "@/db/schema";
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const code = searchParams.get("code");
   const state = searchParams.get("state");
   const providerError = searchParams.get("error");
-  const base = new URL(REDIRECT_AFTER, request.url);
+  const base = new URL(REDIRECT_AFTER, storageOrigin(request));
   base.searchParams.set("provider", provider);
 
   if (providerError || !code || !state) {
@@ -67,7 +68,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.redirect(base);
   }
 
-  const config = await impl.getConfiguration("production", request.url);
+  const config = await impl.getConfiguration("production", storageOrigin(request));
   if (!config) {
     base.searchParams.set("error", "not_configured");
     return NextResponse.redirect(base);
@@ -126,7 +127,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     await db.insert(oauthConnections).values(values);
   }
 
-  const success = new URL(REDIRECT_AFTER, request.url);
+  const success = new URL(REDIRECT_AFTER, storageOrigin(request));
   success.searchParams.set("connected", provider);
   const response = NextResponse.redirect(success);
   response.cookies.delete(`storage_connect_nonce_${provider}`);
