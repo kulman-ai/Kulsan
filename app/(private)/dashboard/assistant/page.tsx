@@ -1,25 +1,29 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { ArrowUp, PanelRight, Upload } from "lucide-react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import { ArrowDown, PanelRight, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { usePageTitle } from "@/hooks/use-page-title"
+import { useUser } from "@/lib/contexts/user-context"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
 import { ImpersonationBanner } from "@/components/admin/impersonation-banner"
 import { CardPanel } from "@/components/assistant/card-panel"
 import { Composer } from "@/components/assistant/composer"
-import { AssistantMessage, UserMessage } from "@/components/assistant/message"
-import { ACTIVE_RULE, think } from "@/components/assistant/mock-brain"
-import type { Attachment, DraftCard, Message, Skill } from "@/components/assistant/types"
+import { AssistantMessage, BrandMark, UserMessage } from "@/components/assistant/message"
+import { SKILLS, think } from "@/components/assistant/mock-brain"
+import type { Attachment, CardField, DraftCard, FeedItem, Message, Skill, Source } from "@/components/assistant/types"
 
 const MAX_FILES = 10
 const MAX_FILE_SIZE = 10 * 1024 * 1024
+const PANEL_KEY = "kulsan:cards-panel"
 
-const STARTERS = [
-  { label: "Document my Notion quote tool", prompt: "I built a quote tool in Notion that cuts quote preparation time. Can you help me document it?" },
-  { label: "Check a 1,000 € quote", prompt: "Check this quote: 1000 € excl. tax, 670 € direct cost" },
-  { label: "Improve my quote tool", prompt: "How can I improve my quote tool?" },
+const SUGGESTIONS: { skill: Skill["id"]; prompt: string }[] = [
+  { skill: "check-quote", prompt: "Check this quote: 1000 € excl. tax, 670 € direct cost" },
+  { skill: "document-tool", prompt: "I built a quote tool in Notion that cuts quote preparation time." },
+  { skill: "share-method", prompt: "To price a job, I list every direct cost line by line, then add the margin." },
+  { skill: "ask-memory", prompt: "What is the minimum gross margin on our quotes?" },
 ]
 
 /** Fills the space left under the dashboard header, whatever banners sit above it. */
@@ -38,9 +42,52 @@ function useFitHeight() {
   return { ref, height }
 }
 
+// Panel open state lives in localStorage; useSyncExternalStore avoids a hydration mismatch.
+const panelListeners = new Set<() => void>()
+function subscribePanel(cb: () => void) {
+  panelListeners.add(cb)
+  window.addEventListener("storage", cb)
+  return () => {
+    panelListeners.delete(cb)
+    window.removeEventListener("storage", cb)
+  }
+}
+function readPanel() {
+  try {
+    return localStorage.getItem(PANEL_KEY) !== "closed"
+  } catch {
+    return true
+  }
+}
+function writePanel(open: boolean) {
+  try {
+    localStorage.setItem(PANEL_KEY, open ? "open" : "closed")
+  } catch {}
+  panelListeners.forEach((l) => l())
+}
+
+function subscribeDesktop(cb: () => void) {
+  const mq = window.matchMedia("(min-width: 1024px)")
+  mq.addEventListener("change", cb)
+  return () => mq.removeEventListener("change", cb)
+}
+
+const noopSubscribe = () => () => {}
+function greetingNow() {
+  const h = new Date().getHours()
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
+}
+
+const sameSource = (a: Source, b: Source) => a.id === b.id && a.title === b.title && a.kind === b.kind
+
 export default function AssistantPage() {
   usePageTitle("My Kulsan")
   const { ref: frameRef, height } = useFitHeight()
+  const { user } = useUser()
+  const firstName = user?.firstName?.trim() || null
+  const greeting = useSyncExternalStore(noopSubscribe, greetingNow, () => null)
+  const panelOpen = useSyncExternalStore(subscribePanel, readPanel, () => true)
+  const isDesktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia("(min-width: 1024px)").matches, () => false)
 
   const [messages, setMessages] = useState<Message[]>([])
   const [streamingId, setStreamingId] = useState<string | null>(null)
@@ -49,28 +96,57 @@ export default function AssistantPage() {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [skill, setSkill] = useState<Skill | null>(null)
   const [cards, setCards] = useState<DraftCard[]>([])
+  const [feed, setFeed] = useState<FeedItem[]>([])
   const [activeCardId, setActiveCardId] = useState<string | null>(null)
-  const [cardOpen, setCardOpen] = useState(false)
+  const [flashCardId, setFlashCardId] = useState<string | null>(null)
+  const [leavingId, setLeavingId] = useState<string | null>(null)
+  const [sharedId, setSharedId] = useState<string | null>(null)
+  const [ignored, setIgnored] = useState<{ card: DraftCard; index: number } | null>(null)
+  const [badgePulse, setBadgePulse] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
   const [highlighted, setHighlighted] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [atBottom, setAtBottom] = useState(true)
+  const [focusToken, setFocusToken] = useState(0)
 
   const scrollRef = useRef<HTMLDivElement>(null)
+  const stickRef = useRef(true)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const objectUrls = useRef<string[]>([])
   const dragDepth = useRef(0)
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     const el = scrollRef.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight
   }, [messages, pending])
 
   useEffect(() => {
     const urls = objectUrls.current
     return () => {
       if (timerRef.current) clearInterval(timerRef.current)
+      if (replyTimer.current) clearTimeout(replyTimer.current)
+      if (undoTimer.current) clearTimeout(undoTimer.current)
       urls.forEach((u) => URL.revokeObjectURL(u))
     }
   }, [])
+
+  const onScroll = () => {
+    const el = scrollRef.current
+    if (!el) return
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+    stickRef.current = bottom
+    setAtBottom(bottom)
+  }
+
+  const scrollToBottom = () => {
+    const el = scrollRef.current
+    if (!el) return
+    stickRef.current = true
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    el.scrollTo({ top: el.scrollHeight, behavior: reduce ? "auto" : "smooth" })
+  }
 
   // ─── Attachments ───────────────────────────────────────────────────────────
 
@@ -112,6 +188,78 @@ export default function AssistantPage() {
     },
   }
 
+  // ─── Cards panel ───────────────────────────────────────────────────────────
+
+  const togglePanel = () => {
+    if (isDesktop) writePanel(!panelOpen)
+    else setSheetOpen((o) => !o)
+  }
+
+  const highlightCard = (id: string) => {
+    setActiveCardId(id)
+    setFlashCardId(id)
+    setTimeout(() => setFlashCardId((f) => (f === id ? null : f)), 1600)
+  }
+
+  const revealCard = (id: string) => {
+    highlightCard(id)
+    if (isDesktop) {
+      if (!panelOpen) writePanel(true)
+    } else {
+      setSheetOpen(true)
+    }
+  }
+
+  // A new proposal opens the panel on desktop; on mobile the Sheet would cover the chat, so the badge pulses instead.
+  const announceCard = (id: string, pulse = true) => {
+    highlightCard(id)
+    if (isDesktop) {
+      if (!panelOpen) writePanel(true)
+    } else if (pulse) {
+      setBadgePulse(true)
+      setTimeout(() => setBadgePulse(false), 3000)
+    }
+  }
+
+  const validateCard = (id: string) => {
+    setCards((prev) => prev.map((c) => (c.id === id ? { ...c, status: "shared" } : c)))
+    setSharedId(id)
+    setTimeout(() => setSharedId((s) => (s === id ? null : s)), 2000)
+  }
+
+  const ignoreCard = (id: string) => {
+    const index = cards.findIndex((c) => c.id === id)
+    if (index < 0) return
+    const card = cards[index]
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    setLeavingId(id)
+    setTimeout(() => {
+      setCards((prev) => prev.filter((c) => c.id !== id))
+      setLeavingId((l) => (l === id ? null : l))
+      setActiveCardId((a) => (a === id ? null : a))
+    }, reduce ? 0 : 200)
+    setIgnored({ card, index })
+    if (undoTimer.current) clearTimeout(undoTimer.current)
+    undoTimer.current = setTimeout(() => setIgnored(null), 5000)
+  }
+
+  const undoIgnore = () => {
+    if (!ignored) return
+    if (undoTimer.current) clearTimeout(undoTimer.current)
+    const { card, index } = ignored
+    setCards((prev) => (prev.some((c) => c.id === card.id) ? prev : [...prev.slice(0, index), card, ...prev.slice(index)]))
+    setIgnored(null)
+    highlightCard(card.id)
+  }
+
+  const editCard = (id: string, patch: { title: string; fields: CardField[] }) => {
+    setCards((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)))
+  }
+
+  const updateFeed = (id: string, patch: { flagged?: boolean; backup?: string }) => {
+    setFeed((prev) => prev.map((f) => (f.id === id ? ({ ...f, ...patch } as FeedItem) : f)))
+  }
+
   // ─── Conversation ──────────────────────────────────────────────────────────
 
   const stream = (id: string, length: number) => {
@@ -137,10 +285,46 @@ export default function AssistantPage() {
     setStreamingId(null)
   }
 
+  const respond = (text: string, files: Attachment[], withSkill: Skill | null) => {
+    const drafting = cards.findLast((c) => c.status === "proposed")
+    setPending(true)
+    stickRef.current = true
+
+    replyTimer.current = setTimeout(() => {
+      const reply = think({ prompt: text, skill: withSkill?.id, attachments: files, drafting })
+      const id = crypto.randomUUID()
+      let cardId: string | undefined
+
+      const known = new Set(feed.map((f) => f.key))
+      const added: FeedItem[] = []
+      for (const draft of reply.feed ?? []) {
+        if (known.has(draft.key)) continue
+        known.add(draft.key)
+        added.push({ ...draft, id: crypto.randomUUID(), createdAt: Date.now() })
+      }
+      if (added.length > 0) setFeed((prev) => [...prev, ...added])
+
+      if (reply.completeCard && drafting) {
+        cardId = drafting.id
+        setCards((prev) => prev.map((c) => (c.id === drafting.id ? reply.completeCard!(c) : c)))
+      } else if (reply.newCard) {
+        cardId = crypto.randomUUID()
+        const card = { ...reply.newCard, id: cardId, createdAt: Date.now() }
+        setCards((prev) => [...prev, card])
+        announceCard(cardId)
+      } else if (added.length > 0) {
+        announceCard(added[0].id, false)
+      }
+
+      setPending(false)
+      setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, followUp: reply.followUp, cardId, feedIds: added.map((f) => f.id) }])
+      stream(id, reply.text.length)
+    }, 700)
+  }
+
   const send = (raw: string, files: Attachment[] = attachments, withSkill: Skill | null = skill) => {
     const text = raw.trim()
     if ((!text && files.length === 0) || pending || streamingId) return
-    const drafting = cards.find((c) => c.awaiting)
 
     setMessages((prev) => [
       ...prev,
@@ -149,44 +333,77 @@ export default function AssistantPage() {
     setInput("")
     setAttachments([])
     setSkill(null)
-    setPending(true)
-
-    setTimeout(() => {
-      const reply = think({ prompt: text, skill: withSkill?.id, attachments: files, drafting })
-      const id = crypto.randomUUID()
-      setPending(false)
-      setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, followUp: reply.followUp }])
-
-      if (reply.completeCard && drafting) {
-        setCards((prev) => prev.map((c) => (c.id === drafting.id ? reply.completeCard!(c) : c)))
-        setActiveCardId(drafting.id)
-      } else if (reply.newCard) {
-        const cardId = crypto.randomUUID()
-        // A new card never overwrites an earlier one: unanswered drafts simply stop waiting.
-        setCards((prev) => [...prev.map((c) => (c.awaiting ? { ...c, awaiting: undefined, status: "ready" as const } : c)), { ...reply.newCard!, id: cardId }])
-        setActiveCardId(cardId)
-      }
-      stream(id, reply.text.length)
-    }, 700)
+    respond(text, files, withSkill)
   }
 
-  const cite = (id: number) => {
+  // Only answers that touched no card can be replayed without duplicating or corrupting cards.
+  const retry = (assistantId: string) => {
+    if (pending || streamingId) return
+    const index = messages.findIndex((m) => m.id === assistantId)
+    const prompt = messages.slice(0, index).findLast((m) => m.role === "user")
+    if (!prompt) return
+    setMessages((prev) => prev.filter((m) => m.id !== assistantId))
+    respond(prompt.text, prompt.attachments ?? [], SKILLS.find((s) => s.id === prompt.skill) ?? null)
+  }
+
+  const cite = (id: number, message: Message) => {
     setHighlighted(id)
     setTimeout(() => setHighlighted((h) => (h === id ? null : h)), 1600)
+    const source = message.sources?.find((s) => s.id === id)
+    if (!source) return
+    const item = feed.findLast((f) => (source.kind === "rule" ? f.type === "rule" : f.type === "known" && f.card.title === source.title))
+    const card = cards.findLast((c) => c.sources.some((s) => sameSource(s, source)))
+    const target = item?.id ?? card?.id
+    if (target) revealCard(target)
   }
 
-  const shareCard = (id: string) => {
-    setCards((prev) => prev.map((c) => (c.id === id ? { ...c, status: "shared" } : c)))
-    notify.success("Card shared with your company.")
+  const pickSuggestion = (s: (typeof SUGGESTIONS)[number]) => {
+    setSkill(SKILLS.find((k) => k.id === s.skill) ?? null)
+    setInput(s.prompt)
+    setFocusToken((t) => t + 1)
   }
 
-  const dismissCard = (id: string) => {
-    setCards((prev) => prev.filter((c) => c.id !== id))
-    setActiveCardId(null)
-    notify.message("Card dismissed. Nothing was shared.")
-  }
+  const empty = messages.length === 0 && !pending
+  const toReview = cards.filter((c) => c.status === "proposed").length
+  const lastAssistantId = messages.findLast((m) => m.role === "assistant")?.id
+  const panelShown = isDesktop ? panelOpen : sheetOpen
 
-  const hasCard = cards.length > 0
+  const composer = (docked: boolean) => (
+    <Composer
+      value={input}
+      onChange={setInput}
+      onSend={() => send(input)}
+      onStop={stop}
+      pending={pending}
+      streaming={streamingId !== null}
+      attachments={attachments}
+      onAddFiles={addFiles}
+      onRemoveAttachment={removeAttachment}
+      skill={skill}
+      onSkill={setSkill}
+      autoFocus={docked}
+      focusToken={focusToken}
+      placeholder={docked ? "Reply to My Kulsan" : undefined}
+    />
+  )
+
+  const panel = (onClose?: () => void) => (
+    <CardPanel
+      cards={cards}
+      feed={feed}
+      onUpdateFeed={updateFeed}
+      activeId={activeCardId}
+      flashId={flashCardId}
+      leavingId={leavingId}
+      sharedId={sharedId}
+      undoTitle={ignored?.card.title ?? null}
+      onValidate={validateCard}
+      onIgnore={ignoreCard}
+      onEdit={editCard}
+      onUndo={undoIgnore}
+      onClose={onClose}
+    />
+  )
 
   return (
     <div
@@ -197,113 +414,139 @@ export default function AssistantPage() {
       <div className="px-4 md:px-6">
         <ImpersonationBanner />
       </div>
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-6">
-        <div className="flex items-baseline gap-3">
-          <h1 className="text-xl font-semibold tracking-tight">My Kulsan</h1>
-          <span className="hidden text-sm text-muted-foreground sm:inline">Your assistant. Nothing leaves this chat without your consent.</span>
-        </div>
-        <div className="flex items-center gap-2">
-          {/* Every answer follows the active company rules: show which version. */}
-          <span className="inline-flex items-center gap-2 rounded-md border border-border px-2.5 py-1 font-mono text-[11px] text-muted-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-green-500" aria-hidden />
-            Harness v{ACTIVE_RULE.version} · {ACTIVE_RULE.label.toLowerCase()} {ACTIVE_RULE.value} %
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            className="lg:hidden"
-            onClick={() => setCardOpen((o) => !o)}
-            aria-expanded={cardOpen}
-            aria-controls="knowledge-card"
-          >
-            <PanelRight className="h-4 w-4" />
-            Cards
-            {hasCard && <span className="font-mono text-[11px] text-primary">{cards.length}</span>}
-          </Button>
-        </div>
-      </header>
+      <h1 className="sr-only">My Kulsan</h1>
 
       <div className="relative flex min-h-0 flex-1">
-        <section className="relative flex min-w-0 flex-1 flex-col" {...dragHandlers}>
+        <section className="relative flex min-w-0 flex-1 flex-col bg-muted/20" {...dragHandlers}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn("absolute right-3 top-3 z-10 h-8 w-8 text-muted-foreground hover:text-foreground", panelShown && "bg-muted text-foreground")}
+            onClick={togglePanel}
+            aria-expanded={panelShown}
+            aria-controls="knowledge-cards"
+            aria-label={`${panelShown ? "Hide" : "Show"} knowledge cards${toReview ? `, ${toReview} to review` : ""}`}
+            title="Knowledge cards"
+          >
+            <PanelRight className="h-4 w-4" />
+            {toReview > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground" aria-hidden>
+                {badgePulse && <span className="absolute inset-0 animate-ping rounded-full bg-primary/60 motion-reduce:hidden" />}
+                <span className="relative">{toReview}</span>
+              </span>
+            )}
+          </Button>
           {dragging && (
-            <div className="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary bg-background/90 text-sm animate-in fade-in duration-150">
+            <div className="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-background/90 text-sm animate-in fade-in duration-150 motion-reduce:animate-none">
               <Upload className="h-6 w-6 text-primary" />
               <p className="font-medium">Drop files to attach them</p>
               <p className="text-muted-foreground">Images, PDF, Word, Excel or text. Up to 10 files of 10 MB.</p>
             </div>
           )}
 
-          <div ref={scrollRef} className="flex-1 overflow-y-auto" aria-live="polite">
-            <div className="mx-auto w-full max-w-2xl space-y-8 px-4 py-8 md:px-6">
-              {messages.length === 0 && !pending ? (
-                <div className="pt-[6vh]">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-primary">Start here</p>
-                  <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-tight">What do you know that your team should not lose?</h2>
-                  <p className="mt-3 max-w-lg text-muted-foreground">
-                    Tell My Kulsan about a tool you built or a method you use, or drop a file. It asks the right questions and drafts a card you can share.
-                  </p>
-                  <div className="mt-8 grid gap-2 sm:grid-cols-3">
-                    {STARTERS.map((s) => (
+          {empty ? (
+            <div className="flex flex-1 flex-col overflow-y-auto px-4 md:px-6">
+              <div className="m-auto w-full max-w-3xl py-8">
+                <div className="mb-8 text-center">
+                  <div className="flex items-center justify-center gap-3">
+                    <BrandMark className="h-9 w-9 rounded-xl" />
+                    <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                      {greeting ? `${greeting}${firstName ? `, ${firstName}` : ""}` : " "}
+                    </h2>
+                  </div>
+                  <p className="mt-3 text-sm text-muted-foreground sm:text-base">What do you know that your team should not lose?</p>
+                </div>
+                {composer(false)}
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {SUGGESTIONS.map((s) => {
+                    const k = SKILLS.find((x) => x.id === s.skill)!
+                    return (
                       <button
-                        key={s.label}
+                        key={s.skill}
                         type="button"
-                        onClick={() => send(s.prompt, [], null)}
-                        className="group cursor-pointer rounded-lg border border-border p-3 text-left text-sm transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary"
+                        onClick={() => pickSuggestion(s)}
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground/80 shadow-xs transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
-                        <span className="font-medium">{s.label}</span>
-                        <ArrowUp className="mt-3 h-4 w-4 rotate-45 text-muted-foreground transition-colors group-hover:text-primary" />
+                        <k.icon className="h-4 w-4 text-primary" />
+                        {k.name}
                       </button>
-                    ))}
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="relative min-h-0 flex-1">
+                <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-y-auto" aria-live="polite">
+                  <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-8 md:px-6">
+                    {messages.map((m) =>
+                      m.role === "user" ? (
+                        <UserMessage key={m.id} message={m} />
+                      ) : (
+                        <AssistantMessage
+                          key={m.id}
+                          message={m}
+                          streaming={m.id === streamingId}
+                          isLast={m.id === lastAssistantId}
+                          highlighted={highlighted}
+                          onCite={(id) => cite(id, m)}
+                          cardTitle={cards.find((c) => c.id === m.cardId)?.title}
+                          cardShared={cards.find((c) => c.id === m.cardId)?.status === "shared"}
+                          feedCount={m.feedIds?.filter((f) => feed.some((x) => x.id === f)).length}
+                          onOpenFeed={m.feedIds?.length ? () => revealCard(m.feedIds![0]) : undefined}
+                          onOpenCard={m.cardId ? () => revealCard(m.cardId!) : undefined}
+                          onRetry={m.id === lastAssistantId && !m.cardId && !pending && !streamingId ? () => retry(m.id) : undefined}
+                        />
+                      ),
+                    )}
+                    {pending && (
+                      <div className="flex items-center gap-3 sm:gap-4">
+                        <BrandMark />
+                        <div className="flex items-center gap-1.5">
+                          {[0, 150, 300].map((d) => (
+                            <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary motion-reduce:animate-none" style={{ animationDelay: `${d}ms` }} />
+                          ))}
+                          <span className="ml-2 text-sm text-muted-foreground">Looking through the company memory</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
-              ) : (
-                messages.map((m) =>
-                  m.role === "user" ? (
-                    <UserMessage key={m.id} message={m} />
-                  ) : (
-                    <AssistantMessage key={m.id} message={m} streaming={m.id === streamingId} highlighted={highlighted} onCite={cite} />
-                  ),
-                )
-              )}
-              {pending && (
-                <div className="flex items-center gap-1.5">
-                  {[0, 150, 300].map((d) => (
-                    <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary" style={{ animationDelay: `${d}ms` }} />
-                  ))}
-                  <span className="ml-2 text-sm text-muted-foreground">Looking through the company memory</span>
-                </div>
-              )}
-            </div>
-          </div>
+                {!atBottom && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="absolute bottom-3 left-1/2 h-8 w-8 -translate-x-1/2 rounded-full bg-background shadow-md animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none"
+                    onClick={scrollToBottom}
+                    aria-label="Scroll to the latest message"
+                  >
+                    <ArrowDown className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
 
-          <div className="px-4 pb-4 md:px-6">
-            <Composer
-              value={input}
-              onChange={setInput}
-              onSend={() => send(input)}
-              onStop={stop}
-              pending={pending}
-              streaming={streamingId !== null}
-              attachments={attachments}
-              onAddFiles={addFiles}
-              onRemoveAttachment={removeAttachment}
-              skill={skill}
-              onSkill={setSkill}
-            />
-          </div>
+              <div className="px-4 pb-3 pt-1 md:px-6">{composer(true)}</div>
+            </>
+          )}
         </section>
 
-        <aside
-          id="knowledge-card"
-          className={cn(
-            "w-[360px] shrink-0 border-l border-border bg-background",
-            "max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:w-[min(360px,92vw)] max-lg:shadow-xl max-lg:transition-transform max-lg:duration-300",
-            cardOpen ? "max-lg:translate-x-0" : "max-lg:translate-x-full",
-          )}
-        >
-          <CardPanel cards={cards} activeId={activeCardId} onSelect={setActiveCardId} onShare={shareCard} onDismiss={dismissCard} />
-        </aside>
+        {panelOpen && (
+          <aside id="knowledge-cards" aria-label="Knowledge cards" className="hidden w-[320px] shrink-0 border-l border-border bg-background lg:flex lg:flex-col xl:w-[360px]">
+            {panel()}
+          </aside>
+        )}
       </div>
+
+      <Sheet open={sheetOpen && !isDesktop} onOpenChange={setSheetOpen}>
+        <SheetContent side="right" className="flex w-[min(380px,100vw)] flex-col gap-0 p-0 sm:max-w-[380px] [&>button:last-child]:hidden">
+          <SheetTitle className="sr-only">Knowledge cards</SheetTitle>
+          <SheetDescription className="sr-only">Cards My Kulsan proposes from this conversation. Nothing is shared until you validate it.</SheetDescription>
+          <div id={isDesktop ? undefined : "knowledge-cards"} className="flex min-h-0 flex-1 flex-col">
+            {panel(() => setSheetOpen(false))}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }

@@ -1,125 +1,510 @@
 "use client"
 
-import { Check, FileText, Lock, Users, X } from "lucide-react"
+import { useEffect, useId, useRef, useState } from "react"
+import { AlertTriangle, BookOpen, Calculator, Check, ChevronDown, Flag, Info, LifeBuoy, MessageSquareText, Pencil, Scale, Sparkles, Undo2, Users, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import type { DraftCard } from "./types"
+import { ACTIVE_RULE, COLLEAGUES } from "./mock-brain"
+import type { CardField, CompanyCard, DraftCard, FeedItem } from "./types"
 
-function StatusPill({ status }: { status: DraftCard["status"] }) {
-  const shared = status === "shared"
+const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" })
+const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" })
+const euros = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
+const formatDate = (iso: string) => dateFormat.format(new Date(iso))
+
+function useReveal(active: boolean, flash: boolean) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!active) return
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ref.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" })
+  }, [active, flash])
+  return ref
+}
+
+function StatusPill({ card }: { card: DraftCard }) {
+  const shared = card.status === "shared"
   return (
     <span
-      key={status}
+      key={card.status}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium animate-in zoom-in-95 fade-in duration-300",
-        shared ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" : "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200",
+        "inline-flex min-w-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium animate-in zoom-in-95 fade-in duration-300 motion-reduce:animate-none",
+        shared ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" : "bg-primary/10 text-primary",
       )}
     >
-      {shared ? <Users className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
-      {shared ? "Shared" : "Private draft"}
+      {shared ? <Users className="h-3 w-3 shrink-0" /> : <Sparkles className="h-3 w-3 shrink-0" />}
+      <span className="truncate">{shared ? "Shared with your company" : "My Kulsan suggests sharing this"}</span>
     </span>
   )
 }
 
-export function CardPanel({ cards, activeId, onSelect, onShare, onDismiss }: {
-  cards: DraftCard[]
-  activeId: string | null
-  onSelect: (id: string) => void
-  onShare: (id: string) => void
-  onDismiss: (id: string) => void
-}) {
-  const card = cards.find((c) => c.id === activeId) ?? cards[cards.length - 1]
+const inputClass =
+  "w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm outline-none transition-colors focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
 
-  if (!card) {
-    return (
-      <div className="flex h-full flex-col justify-center gap-3 p-6 text-sm text-muted-foreground">
-        <FileText className="h-5 w-5" />
-        <p className="font-medium text-foreground">No card yet</p>
-        <p>When you explain how you work, My Kulsan drafts a knowledge card here. You decide if your company gets to see it.</p>
+function CardEditor({ card, onSave, onCancel }: {
+  card: DraftCard
+  onSave: (patch: { title: string; fields: CardField[] }) => void
+  onCancel: () => void
+}) {
+  const [title, setTitle] = useState(card.title)
+  const [fields, setFields] = useState(card.fields)
+  const id = useId()
+  return (
+    <form
+      className="mt-3 space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSave({ title: title.trim() || card.title, fields: fields.filter((f) => f.value.trim()) })
+      }}
+    >
+      <div>
+        <label htmlFor={`${id}-title`} className="text-xs font-medium text-muted-foreground">Title</label>
+        <input id={`${id}-title`} value={title} onChange={(e) => setTitle(e.target.value)} className={cn(inputClass, "mt-1 font-semibold")} autoFocus />
       </div>
-    )
-  }
+      {fields.map((f, i) => (
+        <div key={i}>
+          <label htmlFor={`${id}-${i}`} className="text-xs font-medium text-muted-foreground">{f.label}</label>
+          <textarea
+            id={`${id}-${i}`}
+            value={f.value}
+            rows={Math.min(Math.max(Math.ceil(f.value.length / 40), 2), 6)}
+            onChange={(e) => setFields((prev) => prev.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))}
+            className={cn(inputClass, "mt-1 resize-y leading-6")}
+          />
+        </div>
+      ))}
+      <div className="flex justify-end gap-2">
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" size="sm" variant="outline">Save changes</Button>
+      </div>
+    </form>
+  )
+}
+
+function KnowledgeCard({ card, active, flash, leaving, justShared, onValidate, onIgnore, onEdit }: {
+  card: DraftCard
+  active: boolean
+  flash: boolean
+  leaving: boolean
+  justShared: boolean
+  onValidate: () => void
+  onIgnore: () => void
+  onEdit: (patch: { title: string; fields: CardField[] }) => void
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const ref = useReveal(active, flash)
+  const preview = card.fields.map((f) => f.value).join(" · ")
+  const bodyId = `card-body-${card.id}`
+  const proposed = card.status === "proposed"
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-border px-5 py-3">
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-          Knowledge cards · {cards.length}
-        </span>
-        {cards.length > 1 && (
-          <ul className="mt-2 space-y-0.5" aria-label="Cards in this conversation">
-            {cards.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => onSelect(c.id)}
-                  aria-current={c.id === card.id}
-                  className={cn(
-                    "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary",
-                    c.id === card.id && "bg-muted font-medium",
-                  )}
-                >
-                  <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", c.status === "shared" ? "bg-green-500" : "bg-amber-500")} aria-hidden />
-                  <span className="truncate">{c.title}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+    <article
+      ref={ref}
+      aria-label={card.title}
+      className={cn(
+        "rounded-2xl border bg-background p-4 shadow-xs transition-[border-color,box-shadow,opacity,transform] duration-200 animate-in fade-in slide-in-from-top-2 motion-reduce:animate-none motion-reduce:transition-none",
+        proposed ? "border-primary/30" : "border-border",
+        active && proposed && "border-primary/60 shadow-[0_4px_18px_-8px_hsl(var(--primary)/0.45)]",
+        flash && "ring-2 ring-primary/40 ring-offset-2 ring-offset-background",
+        justShared && "ring-2 ring-green-500/40 ring-offset-2 ring-offset-background",
+        leaving && "pointer-events-none scale-95 opacity-0",
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <StatusPill card={card} />
+        {card.createdAt && (
+          <time dateTime={new Date(card.createdAt).toISOString()} className="shrink-0 font-mono text-[11px] text-muted-foreground">
+            {timeFormat.format(card.createdAt)}
+          </time>
         )}
       </div>
 
-      <div key={card.id} className="flex-1 space-y-5 overflow-y-auto px-5 py-5 animate-in fade-in duration-300">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="border-l-[3px] border-primary pl-3 text-lg font-semibold leading-snug">{card.title}</h2>
-          <StatusPill status={card.status} />
-        </div>
-
-        <dl className="space-y-4">
-          {card.fields.map((f) => (
-            <div key={f.label + f.value} className="animate-in fade-in slide-in-from-right-2 duration-500">
-              <dt className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">{f.label}</dt>
-              <dd className="mt-1 whitespace-pre-wrap text-sm leading-6">{f.value}</dd>
-            </div>
-          ))}
-          {card.awaiting && (
-            <div>
-              <dt className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">{card.awaiting}</dt>
-              <dd className="mt-1 text-sm italic text-muted-foreground">Waiting for your answer</dd>
-            </div>
+      {editing ? (
+        <CardEditor
+          card={card}
+          onCancel={() => setEditing(false)}
+          onSave={(patch) => {
+            onEdit(patch)
+            setEditing(false)
+          }}
+        />
+      ) : (
+        <>
+          <h3 className="mt-3 text-[15px] font-semibold leading-snug">{card.title}</h3>
+          {proposed && card.reason && (
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              <span className="font-medium text-foreground/80">Why: </span>
+              {card.reason}
+            </p>
           )}
-        </dl>
 
-        {card.sources.length > 0 && (
-          <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">Built on</p>
-            <ul className="mt-2 space-y-1.5">
-              {card.sources.map((s) => (
-                <li key={s.id} className="flex items-baseline gap-2 text-sm">
-                  <span className="font-mono text-xs font-semibold text-primary">{s.id}</span>
-                  <span className="truncate">{s.title}</span>
-                  <span className="shrink-0 text-muted-foreground">· {s.author}</span>
-                </li>
+          {!expanded && preview && <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted-foreground">{preview}</p>}
+
+          {expanded && (
+            <dl id={bodyId} className="mt-3 space-y-3 animate-in fade-in duration-200 motion-reduce:animate-none">
+              {card.fields.map((f, i) => (
+                <div key={i}>
+                  <dt className="text-xs font-medium text-muted-foreground">{f.label}</dt>
+                  <dd className="mt-0.5 whitespace-pre-wrap text-sm leading-6">{f.value}</dd>
+                </div>
               ))}
-            </ul>
+              {card.sources.length > 0 && (
+                <div>
+                  <dt className="text-xs font-medium text-muted-foreground">Built on</dt>
+                  <dd className="mt-1 space-y-1">
+                    {card.sources.map((s) => (
+                      <p key={s.id} className="flex items-baseline gap-2 text-sm">
+                        <span className="font-mono text-xs font-semibold text-primary">{s.id}</span>
+                        <span className="min-w-0 truncate">{s.title}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">· {s.author}</span>
+                      </p>
+                    ))}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
+
+          <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>
+              {card.sources.length === 0 ? "From your words" : `${card.sources.length} source${card.sources.length > 1 ? "s" : ""}`} · {card.fields.length} field{card.fields.length > 1 ? "s" : ""}
+            </span>
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              aria-controls={bodyId}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              {expanded ? "Show less" : "Read full card"}
+              <ChevronDown className={cn("h-3.5 w-3.5 transition-transform motion-reduce:transition-none", expanded && "rotate-180")} />
+            </button>
           </div>
+        </>
+      )}
+
+      {card.status === "shared" ? (
+        <p className="mt-3 flex items-start gap-2 border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
+          <Check className={cn("mt-0.5 h-3.5 w-3.5 shrink-0 text-green-600", justShared && "animate-in zoom-in-50 duration-300 motion-reduce:animate-none")} />
+          Your colleagues can now find this card in the company memory, with your name as the author.
+        </p>
+      ) : (
+        !editing && (
+          <div className="mt-3 flex gap-2 border-t border-border pt-3">
+            <Button size="sm" className="flex-1" onClick={onValidate}>
+              <Check className="h-4 w-4" />
+              Validate
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)} aria-label={`Edit the card ${card.title}`} title="Edit before validating">
+              <Pencil className="h-4 w-4" />
+              <span className="max-sm:sr-only">Edit</span>
+            </Button>
+            <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-foreground" onClick={onIgnore} aria-label={`Ignore the card ${card.title}`} title="Ignore: nothing is shared">
+              <X className="h-4 w-4" />
+              <span className="max-sm:sr-only">Ignore</span>
+            </Button>
+          </div>
+        )
+      )}
+    </article>
+  )
+}
+
+const FEED_LOOK = {
+  known: { icon: BookOpen, label: "Already known in your company", tone: "text-sky-700 dark:text-sky-300" },
+  rule: { icon: Scale, label: "Active rule", tone: "text-violet-700 dark:text-violet-300" },
+  quote: { icon: Calculator, label: "Quote check", tone: "text-foreground/80" },
+  contradiction: { icon: AlertTriangle, label: "Contradiction", tone: "text-orange-700 dark:text-orange-300" },
+  handover: { icon: LifeBuoy, label: "Handover risk", tone: "text-rose-700 dark:text-rose-300" },
+} as const
+
+function SourceLine({ card }: { card: CompanyCard }) {
+  return (
+    <p className="text-[11px] leading-4 text-muted-foreground">
+      {card.author} · {card.team} · <time dateTime={card.date}>{formatDate(card.date)}</time>
+    </p>
+  )
+}
+
+function FeedCard({ item, active, flash, onUpdate }: {
+  item: FeedItem
+  active: boolean
+  flash: boolean
+  onUpdate: (patch: { flagged?: boolean; backup?: string }) => void
+}) {
+  const ref = useReveal(active, flash)
+  const [open, setOpen] = useState(false)
+  const [pick, setPick] = useState(COLLEAGUES[0])
+  const look = FEED_LOOK[item.type]
+  const bodyId = `feed-body-${item.id}`
+
+  return (
+    <article
+      ref={ref}
+      aria-label={look.label}
+      className={cn(
+        "rounded-2xl border border-border bg-background p-4 shadow-xs transition-[border-color,box-shadow] duration-200 animate-in fade-in slide-in-from-top-2 motion-reduce:animate-none motion-reduce:transition-none",
+        flash && "ring-2 ring-primary/40 ring-offset-2 ring-offset-background",
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide", look.tone)}>
+          <look.icon className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{look.label}</span>
+        </span>
+        <time dateTime={new Date(item.createdAt).toISOString()} className="shrink-0 font-mono text-[11px] text-muted-foreground">
+          {timeFormat.format(item.createdAt)}
+        </time>
+      </div>
+
+      {item.type === "known" && (
+        <>
+          <h3 className="mt-2.5 text-[15px] font-semibold leading-snug">{item.card.title}</h3>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <SourceLine card={item.card} />
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              aria-expanded={open}
+              aria-controls={bodyId}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              {open ? "Close" : "Open"}
+              <ChevronDown className={cn("h-3.5 w-3.5 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+            </button>
+          </div>
+          {open && <p id={bodyId} className="mt-2 text-sm leading-6 animate-in fade-in duration-200 motion-reduce:animate-none">{item.card.summary}</p>}
+        </>
+      )}
+
+      {item.type === "rule" && (
+        <>
+          <p className="mt-2.5 text-[15px] font-semibold leading-snug">
+            {ACTIVE_RULE.label} {ACTIVE_RULE.value} % <span className="font-mono text-xs font-medium text-muted-foreground">· v{ACTIVE_RULE.version}</span>
+          </p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            Approved by {ACTIVE_RULE.approvedBy} on <time dateTime={ACTIVE_RULE.approvedAt}>{formatDate(ACTIVE_RULE.approvedAt)}</time>.
+          </p>
+          <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+            Previously {ACTIVE_RULE.previous.value} % (v{ACTIVE_RULE.previous.version}).
+          </p>
+        </>
+      )}
+
+      {item.type === "quote" && (
+        <>
+          <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+            {[
+              ["Amount excl. tax", `${euros.format(item.amount)} €`],
+              ["Direct cost", `${euros.format(item.cost)} €`],
+              ["Gross margin", `${item.margin} %`],
+              ["Threshold", `${item.threshold} %`],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="font-mono font-medium tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p
+            className={cn(
+              "mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium",
+              item.admissible ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
+            )}
+          >
+            {item.admissible ? <Check className="h-4 w-4 shrink-0" /> : <AlertTriangle className="h-4 w-4 shrink-0" />}
+            {item.admissible ? "Admissible" : "Needs exceptional approval"}
+          </p>
+        </>
+      )}
+
+      {item.type === "contradiction" && (
+        <>
+          <h3 className="mt-2.5 text-[15px] font-semibold leading-snug">{item.topic}</h3>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {item.sides.map((side) => (
+              <div key={side.id} className="flex flex-col gap-1 rounded-xl border border-border bg-muted/40 p-2.5">
+                <p className="text-[11px] font-semibold text-foreground/80">{side.team}</p>
+                <p className="text-sm font-medium leading-snug">{side.title}</p>
+                <p className="text-xs leading-5 text-muted-foreground">{side.summary}</p>
+                <p className="mt-auto pt-1 text-[11px] leading-4 text-muted-foreground">
+                  {side.author} · <time dateTime={side.date}>{formatDate(side.date)}</time>
+                </p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs leading-5 text-muted-foreground">My Kulsan does not choose: ask the owners to agree.</p>
+          <div className="mt-3 border-t border-border pt-3">
+            {item.flagged ? (
+              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-orange-700 dark:text-orange-300">
+                <Flag className="h-3.5 w-3.5" />
+                Flagged
+              </p>
+            ) : (
+              <Button size="sm" variant="outline" className="w-full" onClick={() => onUpdate({ flagged: true })}>
+                <Flag className="h-4 w-4" />
+                Flag to owners
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+
+      {item.type === "handover" && (
+        <>
+          <h3 className="mt-2.5 text-[15px] font-semibold leading-snug">Only you know this tool. Who can take over?</h3>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">{item.tool}</p>
+          <div className="mt-3 border-t border-border pt-3">
+            {item.backup ? (
+              <p className="inline-flex items-center gap-1.5 text-sm font-medium">
+                <Check className="h-4 w-4 text-green-600" />
+                Backup: {item.backup}
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <label htmlFor={`backup-${item.id}`} className="sr-only">Backup colleague</label>
+                <select
+                  id={`backup-${item.id}`}
+                  value={pick}
+                  onChange={(e) => setPick(e.target.value)}
+                  className="h-8 w-full cursor-pointer rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
+                >
+                  {COLLEAGUES.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+                <Button size="sm" variant="outline" onClick={() => onUpdate({ backup: pick })}>Name a backup</Button>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </article>
+  )
+}
+
+const STEPS = [
+  { icon: MessageSquareText, title: "You chat with My Kulsan", text: "About a tool you built, a method, a rule, a file." },
+  { icon: Sparkles, title: "This feed follows the conversation", text: "Cards to share, colleagues' cards, active rules, quote checks and risks show up here." },
+  { icon: Users, title: "You validate what goes to your company", text: "Nothing is shared until you click Validate." },
+]
+
+function EmptyPanel() {
+  return (
+    <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-6">
+      <ol className="relative space-y-5" aria-label="How knowledge cards work">
+        <span className="absolute bottom-4 left-[15px] top-4 w-px bg-border" aria-hidden />
+        {STEPS.map((s, i) => (
+          <li key={s.title} className="relative flex gap-3">
+            <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-primary">
+              <s.icon className="h-4 w-4" />
+            </span>
+            <div className="pt-0.5">
+              <p className="text-sm font-medium">
+                <span className="mr-1.5 font-mono text-xs text-muted-foreground">{i + 1}</span>
+                {s.title}
+              </p>
+              <p className="mt-0.5 text-sm text-muted-foreground">{s.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="flex gap-2.5 rounded-xl bg-muted/60 px-3.5 py-3 text-xs leading-5 text-muted-foreground">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <p>
+          Active rule: <span className="font-medium text-foreground">Harness v{ACTIVE_RULE.version} · {ACTIVE_RULE.label.toLowerCase()} {ACTIVE_RULE.value} %</span>. Every answer and card follows it.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+export function CardPanel({ cards, feed, onUpdateFeed, activeId, flashId, leavingId, sharedId, undoTitle, onValidate, onIgnore, onEdit, onUndo, onClose }: {
+  cards: DraftCard[]
+  feed: FeedItem[]
+  onUpdateFeed: (id: string, patch: { flagged?: boolean; backup?: string }) => void
+  activeId: string | null
+  flashId: string | null
+  leavingId: string | null
+  /** Card validated a moment ago, shown with a short success state. */
+  sharedId: string | null
+  /** Title of the card just ignored, while Undo is still possible. */
+  undoTitle: string | null
+  onValidate: (id: string) => void
+  onIgnore: (id: string) => void
+  onEdit: (id: string, patch: { title: string; fields: CardField[] }) => void
+  onUndo: () => void
+  onClose?: () => void
+}) {
+  // Proposals waiting for Validate stay pinned on top; everything else is newest first.
+  const pinned = cards.filter((c) => c.status === "proposed").reverse()
+  const rest = [
+    ...cards.filter((c) => c.status !== "proposed").map((c) => ({ at: c.createdAt ?? 0, card: c, item: undefined })),
+    ...feed.map((f) => ({ at: f.createdAt, card: undefined, item: f })),
+  ].sort((a, b) => b.at - a.at)
+  const toReview = pinned.length
+  const total = cards.length + feed.length
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex items-start justify-between gap-2 border-b border-border px-5 py-3.5">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            Knowledge cards
+            <span className="rounded-full bg-muted px-1.5 py-px font-mono text-[11px] font-medium text-muted-foreground">{total}</span>
+            <span className="rounded border border-dashed border-border px-1 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground" title="Simulated content until the real company memory is connected">
+              Demo data
+            </span>
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {toReview > 0 ? `${toReview} to review` : "Follows your conversation. Nothing is shared until you validate it."}
+          </p>
+        </div>
+        {onClose && (
+          <Button variant="ghost" size="icon" className="-mr-2 h-8 w-8 shrink-0 text-muted-foreground" onClick={onClose} aria-label="Close knowledge cards">
+            <X className="h-4 w-4" />
+          </Button>
         )}
       </div>
 
-      <div className="border-t border-border p-4">
-        {card.status === "shared" ? (
-          <p className="text-sm text-muted-foreground">Your colleagues can now find this card in the company memory, with your name as the author.</p>
-        ) : (
-          <div className="flex gap-2">
-            <Button className="flex-1" onClick={() => onShare(card.id)} disabled={card.status !== "ready"}>
-              <Check className="h-4 w-4" />
-              {card.status === "ready" ? "Share with my company" : "Answer the question first"}
-            </Button>
-            <Button variant="outline" onClick={() => onDismiss(card.id)} aria-label="Dismiss this card">
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
-      </div>
+      {undoTitle && (
+        <div role="status" className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2 text-xs animate-in fade-in slide-in-from-top-1 duration-200 motion-reduce:animate-none">
+          <span className="min-w-0 truncate text-muted-foreground">Ignored &ldquo;{undoTitle}&rdquo;. Nothing was shared.</span>
+          <button
+            type="button"
+            onClick={onUndo}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-foreground transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+            Undo
+          </button>
+        </div>
+      )}
+
+      {total === 0 && !undoTitle ? (
+        <EmptyPanel />
+      ) : (
+        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          {[...pinned.map((c) => ({ card: c, item: undefined })), ...rest].map(({ card: c, item }) =>
+            c ? (
+              <KnowledgeCard
+                key={c.id}
+                card={c}
+                active={c.id === activeId}
+                flash={c.id === flashId}
+                leaving={c.id === leavingId}
+                justShared={c.id === sharedId}
+                onValidate={() => onValidate(c.id)}
+                onIgnore={() => onIgnore(c.id)}
+                onEdit={(patch) => onEdit(c.id, patch)}
+              />
+            ) : item ? (
+              <FeedCard key={item.id} item={item} active={item.id === activeId} flash={item.id === flashId} onUpdate={(patch) => onUpdateFeed(item.id, patch)} />
+            ) : null,
+          )}
+        </div>
+      )}
     </div>
   )
 }

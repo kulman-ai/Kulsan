@@ -33,6 +33,10 @@ export interface Message {
   followUp?: boolean
   attachments?: Attachment[]
   skill?: Skill["id"]
+  /** Card this answer created or completed, so the chat can point to it. */
+  cardId?: string
+  /** Feed items this answer surfaced in the panel. */
+  feedIds?: string[]
 }
 
 export interface CardField {
@@ -40,7 +44,8 @@ export interface CardField {
   value: string
 }
 
-export type CardStatus = "drafting" | "ready" | "shared"
+/** RM1: a card only becomes "shared" after the author clicks Validate in the panel. */
+export type CardStatus = "proposed" | "shared"
 
 export interface DraftCard {
   id: string
@@ -48,6 +53,35 @@ export interface DraftCard {
   fields: CardField[]
   sources: Source[]
   status: CardStatus
-  /** Field the assistant is still waiting for, shown as a placeholder. */
-  awaiting?: string
+  /** Why My Kulsan proposed it, shown on the card. */
+  reason?: string
+  /** Epoch ms, set by the page when the card is created. */
+  createdAt?: number
 }
+
+/** A validated card written by a colleague (demo seed until the real company memory is wired). */
+export interface CompanyCard {
+  id: string
+  title: string
+  author: string
+  team: string
+  /** ISO date of validation. */
+  date: string
+  summary: string
+}
+
+interface FeedBase {
+  id: string
+  /** Dedupe key: the same item is never added twice in a conversation. */
+  key: string
+  createdAt: number
+}
+
+export type FeedDraft =
+  | { type: "known"; key: string; card: CompanyCard }
+  | { type: "rule"; key: string }
+  | { type: "quote"; key: string; amount: number; cost: number; margin: number; threshold: number; admissible: boolean }
+  | { type: "contradiction"; key: string; topic: string; sides: [CompanyCard, CompanyCard]; flagged?: boolean }
+  | { type: "handover"; key: string; tool: string; backup?: string }
+
+export type FeedItem = FeedDraft & FeedBase
