@@ -54,6 +54,8 @@ export async function buildPageMetadata({
   // apparaîtra sur les SERP" — Payload's plugin-seo meta.image, synced onto
   // pageSeo.headerImageUrl, overrides the site-wide og:image the same way
   // metaTitle/metaDescription already override the site-wide title/description.
+  const socialTitle = seoRow?.metaTitle || seo.ogTitle || title
+  const socialDescription = seoRow?.metaDescription || seo.ogDescription || seo.description || description
   const image = seoRow?.headerImageUrl || seo.ogImage
 
   // alternates.languages needs an absolute or root-relative URL per locale.
@@ -79,16 +81,16 @@ export async function buildPageMetadata({
     // every search engine's own default.
     robots: { index: !seoRow?.noIndex, follow: !seoRow?.noFollow },
     openGraph: {
-      title,
-      description,
+      title: socialTitle,
+      description: socialDescription,
       images: image ? [{ url: image }] : undefined,
       siteName: config.siteName,
       locale,
     },
     twitter: {
       card: "summary_large_image",
-      title,
-      description,
+      title: socialTitle,
+      description: socialDescription,
       images: image ? [image] : undefined,
     },
   }
