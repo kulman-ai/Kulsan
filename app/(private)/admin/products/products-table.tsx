@@ -1,5 +1,6 @@
 "use client"
 
+import { isFreeProduct } from "@/lib/product-pricing"
 import { useConfirm } from "@/hooks/use-confirm"
 import { useState, useRef, useEffect, forwardRef, useImperativeHandle } from "react"
 import { useRouter } from "next/navigation"
@@ -874,31 +875,29 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
       return
     }
     
-    // Valider qu'au moins un prix (de base ou horaire) est défini
-    const hasBasePrice = editValues.price && parseFloat(editValues.price) >= 0
-    const hasHourlyRate = editValues.hourlyRate && parseFloat(editValues.hourlyRate) > 0
-    
-    if (!hasBasePrice && !hasHourlyRate) {
-      console.warn('[ProductsTable] handleSaveFromPanel - Validation failed: No pricing defined')
-      notify.error("At least one pricing option (base price or hourly rate) is required")
-      return
-    }
-    
-    if (editValues.price && parseFloat(editValues.price) < 0) {
-      console.warn('[ProductsTable] handleSaveFromPanel - Validation failed: Invalid price:', editValues.price)
-      notify.error("Price must be 0 or greater")
+    const basePrice = editValues.price.trim() === "" ? null : Number(editValues.price)
+    const hourlyRate = editValues.hourlyRate.trim() === "" ? null : Number(editValues.hourlyRate)
+
+    if ([basePrice, hourlyRate].some((amount) => amount !== null && (!Number.isFinite(amount) || amount < 0))) {
+      notify.error("Prices must be valid amounts of 0 or greater")
       return
     }
 
-    if (editValues.paymentType === 'subscription' && !editValues.recurrenceType) {
-      console.warn('[ProductsTable] handleSaveFromPanel - Validation failed: Recurrence type is missing')
-      notify.error("Please select a recurrence period for subscriptions")
+    if (basePrice === null && !(hourlyRate !== null && hourlyRate > 0)) {
+      notify.error("Enter a base price (0 for a free product) or an hourly rate")
       return
     }
-    
+
+    if (editValues.paymentType === 'subscription' && (!editValues.recurrenceType || basePrice === null || basePrice <= 0)) {
+      notify.error("Select a recurrence period and enter a positive subscription price")
+      return
+    }
+
     try {
-      const priceInCents = Math.round(parseFloat(editValues.price) * 100)
-      const hourlyRateInCents = editValues.hourlyRate ? Math.round(parseFloat(editValues.hourlyRate) * 100) : null
+      const priceInCents = Math.round((basePrice ?? 0) * 100)
+      const hourlyRateInCents = hourlyRate === null ? null : Math.round(hourlyRate * 100)
+      const paymentType = (editValues.type === "digital" || editValues.type === "appointment") ? editValues.paymentType : "one_time"
+      const isFree = isFreeProduct({ price: priceInCents, hourlyRate: hourlyRateInCents, paymentType })
       console.log('[ProductsTable] handleSaveFromPanel - Price conversion:', editValues.price, editValues.currency, '=', priceInCents, 'cents')
       
       // Préparer les features
@@ -910,6 +909,7 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
         subtitle: editValues.subtitle.trim() || null,
         description: editValues.description.trim() || null,
         price: priceInCents,
+        isFree,
         hourlyRate: hourlyRateInCents,
         currency: editValues.currency,
         type: editValues.type,
@@ -927,7 +927,7 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
         licenseKey: editValues.type === 'digital' && !editValues.autoGenerateLicense ? (editValues.licenseKey.trim() || null) : null,
         licenseInstructions: editValues.type === 'digital' ? (editValues.licenseInstructions.trim() || null) : null,
         // Payment type fields v5.0
-        paymentType: (editValues.type === 'digital' || editValues.type === 'appointment') ? editValues.paymentType : 'one_time',
+        paymentType,
         subscriptionPriceWeekly: editValues.paymentType === 'subscription' && editValues.recurrenceType === 'weekly' ? priceInCents : null,
         subscriptionPriceMonthly: editValues.paymentType === 'subscription' && editValues.recurrenceType === 'monthly' ? priceInCents : null,
         subscriptionPriceYearly: editValues.paymentType === 'subscription' && editValues.recurrenceType === 'yearly' ? priceInCents : null

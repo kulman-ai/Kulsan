@@ -9,6 +9,7 @@
  * - registerStripeWebhook(appUrl)   — register /api/stripe/webhook on Stripe, save whsec_ to DB
  */
 
+import { isFreeProduct } from "@/lib/product-pricing"
 import { db } from '@/db'
 import { products } from '@/db/schema'
 import { eq } from 'drizzle-orm'
@@ -126,12 +127,6 @@ export async function syncProductToStripe(productId: string): Promise<ProductSyn
   const result: ProductSyncResult = { success: false, pricesCreated: [], pricesSkipped: [], pricesArchived: [] }
 
   try {
-    const creds = await getStripeCredentials(false)
-    if (!creds?.secretKey) {
-      result.error = 'Stripe credentials not configured'
-      return result
-    }
-
     const product = await db.query.products.findFirst({
       where: eq(products.id, productId),
     })
@@ -142,10 +137,10 @@ export async function syncProductToStripe(productId: string): Promise<ProductSyn
     }
 
     // Skip free products — no Stripe Product needed
-    if (product.isFree) {
+    if (isFreeProduct(product)) {
       result.success = true
       result.pricesSkipped.push('free_product')
-      console.log(`[stripe-products] Skipping free product "${product.title}" (isFree=true)`)
+      console.log(`[stripe-products] Skipping free product "${product.title}"`)
       return result
     }
 
@@ -162,6 +157,12 @@ export async function syncProductToStripe(productId: string): Promise<ProductSyn
       result.success = true
       result.pricesSkipped.push('zero_price')
       console.log(`[stripe-products] Skipping zero-price product "${product.title}"`)
+      return result
+    }
+
+    const creds = await getStripeCredentials(false)
+    if (!creds?.secretKey) {
+      result.error = 'Stripe credentials not configured'
       return result
     }
 

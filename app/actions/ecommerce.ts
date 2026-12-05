@@ -1,5 +1,6 @@
 'use server'
 
+import { isFreeProduct, productUnitPrice } from "@/lib/product-pricing"
 import { db } from "@/db"
 import { products, carts, cartItems, orders, orderItems, appointments, outlookIntegrations, users, subscriptions } from "@/db/schema"
 import { eq, and, desc, asc, isNull } from "drizzle-orm"
@@ -193,6 +194,14 @@ export async function upsertProduct(data: any) {
       })
     }
 
+    const amounts = [data.price, data.hourlyRate, data.subscriptionPriceWeekly, data.subscriptionPriceMonthly, data.subscriptionPriceYearly]
+    if (amounts.some((amount) => amount != null && (!Number.isSafeInteger(amount) || amount < 0))) {
+      return { success: false, error: "Prices must be non-negative whole cents" }
+    }
+    if (data.price === null) {
+      return { success: false, error: "Base price must be a number" }
+    }
+
     // Basic validation (can be improved with Zod)
     if (data.id) {
       // Update - seulement les champs fournis
@@ -280,7 +289,7 @@ export async function upsertProduct(data: any) {
         subtitle: data.subtitle,
         description: data.description,
         features: data.features,
-        price: data.price || 0,
+        price: data.price ?? 0,
         hourlyRate: data.hourlyRate,
         type: data.type || 'physical',
         icon: data.icon,
@@ -290,7 +299,7 @@ export async function upsertProduct(data: any) {
         upsellProductId: data.upsellProductId,
         vatRateId: data.vatRateId,
         // v3.0 - Free option
-        isFree: data.isFree || false,
+        isFree: isFreeProduct(data),
         // v3.0 - Digital product fields
         digitalDeliveryType: data.digitalDeliveryType || 'license',
         fileUrl: data.fileUrl,
@@ -860,7 +869,7 @@ export async function processCheckout(
       console.log('[processCheckout] 🎟️ Validating coupon:', couponCode)
       const { validateCoupon } = await import('@/app/actions/coupons')
       const productIds = cart.items.map((item: any) => item.product.id)
-      const cartTotalForCoupon = cart.items.reduce((sum: number, item: any) => sum + (item.product.price * item.quantity), 0)
+      const cartTotalForCoupon = cart.items.reduce((sum: number, item: any) => sum + (productUnitPrice(item.product) * item.quantity), 0)
 
       const couponResult = await validateCoupon(couponCode, user.userId, cartTotalForCoupon, productIds)
 
@@ -883,7 +892,7 @@ export async function processCheckout(
     // 2. Create Order in DB — invoicing handled directly by Stripe
     console.log('[processCheckout] ℹ️ Payment processing handled by Stripe — creating order')
     console.log('[processCheckout] 📝 Creating order in database')
-    const subtotalAmount = cart.items.reduce((sum, item) => sum + (item.product.price * item.quantity), 0)
+    const subtotalAmount = cart.items.reduce((sum, item) => sum + (productUnitPrice(item.product) * item.quantity), 0)
     const totalAmount = Math.max(0, subtotalAmount - couponDiscount)
     const orderNumber = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`
 
@@ -1012,16 +1021,16 @@ export async function processCheckout(
         productId: item.product.id, // Also store as productId for consistency
         itemName: item.product.title,
         quantity: item.quantity,
-        unitPrice: item.product.price,
-        totalPrice: item.product.price * item.quantity,
+        unitPrice: productUnitPrice(item.product),
+        totalPrice: productUnitPrice(item.product) * item.quantity,
         metadata: itemMetadata
       })
       console.log('[processCheckout] ✅ Order item created', {
         itemName: item.product.title,
         quantity: item.quantity,
         type: item.product.type,
-        unitPrice: (item.product.price / 100).toFixed(2),
-        totalPrice: ((item.product.price * item.quantity) / 100).toFixed(2)
+        unitPrice: (productUnitPrice(item.product) / 100).toFixed(2),
+        totalPrice: ((productUnitPrice(item.product) * item.quantity) / 100).toFixed(2)
       })
     }
 
@@ -1034,10 +1043,10 @@ export async function processCheckout(
       status: string
     } = { status: 'skipped' }
 
-    const isFreeOrder = totalAmount <= 0 || cart.items.every((i: any) => i.product.isFree)
-    const hasSubscriptionItems = cart.items.some((i: any) => i.product.paymentType === 'subscription')
-    const hasHourlyItems = cart.items.some((i: any) => i.product.paymentType === 'hourly')
-    const isHourlyOnly = hasHourlyItems && !hasSubscriptionItems && cart.items.every((i: any) => i.product.paymentType === 'hourly' || i.product.isFree)
+    const billableItems = cart.items.filter((item) => !isFreeProduct(item.product))
+    const subscriptionItem = billableItems.find((item) => item.product.paymentType === 'subscription')
+    const isHourlyOnly = billableItems.length > 0 && billableItems.every((item) => item.product.paymentType === 'hourly')
+    const isFreeOrder = totalAmount <= 0 || billableItems.length === 0
 
     if (isFreeOrder) {
       // Free order — no payment needed
@@ -1055,11 +1064,10 @@ export async function processCheckout(
         .where(eq(orders.id, order.id))
       paymentResult = { status: 'deferred' }
 
-    } else if (hasSubscriptionItems) {
+    } else if (subscriptionItem) {
       // Subscription — create Stripe subscription with incomplete first invoice
       console.log('[processCheckout] 🔄 Creating Stripe subscription')
-      const subItem = cart.items.find((i: any) => i.product.paymentType === 'subscription') as any
-      const product = subItem?.product
+      const product = subscriptionItem.product
 
       // Determine the right Stripe Price ID based on available prices
       const stripePriceId = product?.stripePriceMonthly || product?.stripePriceYearly || product?.stripePriceWeekly
@@ -1096,15 +1104,10 @@ export async function processCheckout(
       // Persist subscription to our DB table (companies.id → subscriptions.customerId)
       if (subResult.subscriptionId && user.companyId) {
         try {
-          const subItem2 = cart.items.find((i: any) => i.product.paymentType === 'subscription') as any
-          const subPriceId = subItem2?.product?.stripePriceMonthly
-            || subItem2?.product?.stripePriceYearly
-            || subItem2?.product?.stripePriceWeekly
-            || ''
           await db.insert(subscriptions).values({
             stripeSubscriptionId: subResult.subscriptionId,
             customerId: user.companyId,
-            stripePriceId: subPriceId,
+            stripePriceId,
             status: subResult.status || 'incomplete',
             currentPeriodEnd: subResult.currentPeriodEnd
               ? new Date(subResult.currentPeriodEnd * 1000)
@@ -1134,9 +1137,9 @@ export async function processCheckout(
       })
 
       // Build invoice line items from cart
-      const invoiceLineItems = cart.items.map((item: any) => ({
+      const invoiceLineItems = billableItems.map((item: any) => ({
         description: item.product.title,
-        amount: item.product.price * item.quantity, // total in cents
+        amount: productUnitPrice(item.product) * item.quantity, // total in cents
         currency: (item.product.currency || 'EUR').toLowerCase(),
         quantity: item.quantity,
       }))
@@ -1410,7 +1413,7 @@ export async function processCheckout(
       for (const item of cart.items) {
         if (item.product.type === 'appointment' && appointmentsData[item.product.id]) {
           const appointmentData = appointmentsData[item.product.id]
-          const price = item.product.price || item.product.hourlyRate || 0
+          const price = isFreeProduct(item.product) ? 0 : item.product.price || item.product.hourlyRate || 0
           const isPaid = price > 0
 
           console.log('[processCheckout] 📅 Creating appointment for:', {
@@ -1529,18 +1532,18 @@ export async function processCheckout(
       const itemsSummary = cart.items.map((i: any) => ({
         name: i.product.title,
         quantity: i.quantity,
-        price: (i.product.price / 100).toFixed(2),
+        price: (productUnitPrice(i.product) / 100).toFixed(2),
       }))
       const totalFormatted = (totalAmount / 100).toFixed(2)
 
       // Detect dominant product type
-      const hasSubscription = cart.items.some((i: any) => i.product.paymentType === 'subscription')
+      const hasSubscription = Boolean(subscriptionItem)
       const hasDigital = cart.items.some((i: any) => i.product.type === 'digital')
       const hasPhysical = cart.items.some((i: any) => i.product.type === 'physical')
       const hasAppointmentItems = cart.items.some((i: any) => i.product.type === 'appointment')
 
       if (hasSubscription) {
-        const subItem = cart.items.find((i: any) => i.product.paymentType === 'subscription') as any
+        const subItem = subscriptionItem
         const hasMonthly = subItem?.product?.subscriptionPriceMonthly
         const hasYearly = subItem?.product?.subscriptionPriceYearly
         const interval = hasMonthly ? 'monthly' : hasYearly ? 'yearly' : 'weekly'

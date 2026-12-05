@@ -124,7 +124,7 @@ export function ProductForm({ initialData, products = [], vatRates }: ProductFor
   const [formData, setFormData] = useState({
     title: initialData?.title || "",
     description: initialData?.description || "",
-    price: initialData?.price ? (initialData.price / 100).toString() : "",
+    price: initialData?.price != null ? (initialData.price / 100).toString() : "",
     currency: initialData?.currency || "EUR",
     // Product Type - v4.0: 'physical' | 'digital' | 'appointment'
     type: initialData?.type || "physical",
