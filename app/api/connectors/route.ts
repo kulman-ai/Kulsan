@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { storageOrigin } from "@/lib/storage/document-sources";
 import { eq } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth/server";
 import { db } from "@/db";
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
 
   const entries = await Promise.all(
     Object.entries(STORAGE_PROVIDERS).map(async ([name, impl]) => {
-      const config = await impl.getConfiguration("production", request.url);
+      const config = await impl.getConfiguration("production", storageOrigin(request));
       return [name, Boolean(config?.isActive)] as const;
     }),
   );

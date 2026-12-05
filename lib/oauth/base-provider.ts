@@ -97,8 +97,9 @@ export abstract class BaseOAuthProvider {
         const url = new URL(requestUrl);
         const detectedBaseUrl = `${url.protocol}//${url.host}`;
         
-        // Utiliser l'URL détectée si ce n'est pas localhost
-        if (!detectedBaseUrl.includes('localhost')) {
+        // Behind Dokploy the server binds HOSTNAME=0.0.0.0, so request.url can carry 0.0.0.0:3000: never use an internal host.
+        const internalHost = /^(localhost|0\.0\.0\.0|127\.0\.0\.1)$/.test(url.hostname);
+        if (!internalHost) {
           baseUrl = detectedBaseUrl;
           console.log(`🌐 [OAuth ${this.provider}] Auto-détection base URL: ${baseUrl}`);
         }
