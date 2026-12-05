@@ -67,8 +67,10 @@ jobs:
       # Les secrets contiennent l'URL de déploiement Dokploy propre à chaque app (elle ne permet que de la redéployer).
       - name: Déployer sur Dokploy (dev)
         if: github.ref == 'refs/heads/preview'
-        run: curl -fsS -X POST "${{ secrets.DOKPLOY_DEPLOY_HOOK_DEV }}" -H 'Content-Type: application/json' -d '{}'
+        run: |
+          curl -fsS -X POST "${{ secrets.DOKPLOY_DEPLOY_HOOK_DEV }}" -H "Content-Type: application/json" -d "{}"
 
       - name: Déployer sur Dokploy (prod)
         if: github.ref == 'refs/heads/main'
-        run: curl -fsS -X POST "${{ secrets.DOKPLOY_DEPLOY_HOOK_PROD }}" -H 'Content-Type: application/json' -d '{}'
+        run: |
+          curl -fsS -X POST "${{ secrets.DOKPLOY_DEPLOY_HOOK_PROD }}" -H "Content-Type: application/json" -d "{}"
