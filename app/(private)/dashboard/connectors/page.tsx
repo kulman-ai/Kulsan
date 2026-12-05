@@ -132,7 +132,7 @@ const CONNECTORS: Connector[] = [
     scope: "group",
     logo: <OdooLogo />,
     description:
-      "Connect your company's Odoo: customers, quotes, sales orders and invoices, read-only, so your agents work with real figures. Uses your Odoo URL, database and an API key.",
+      "Connect your company's Odoo: customers, quotes, sales orders and invoices, read-only, so your agents work with real figures. Takes 1 minute: your Odoo address and an API key.",
   },
   {
     id: "google-drive",
