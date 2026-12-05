@@ -1,0 +1,72 @@
+name: release-live
+
+# Immediate, direct-on-push release automation for main — the nerve center
+# that propagates updates to every client site (via
+# scripts/release-sync-boilerplate.sh -> neosaastech/neosaas -> each site's
+# own apply-update.yml). Version bump (patch/minor/major) is computed
+# automatically from Conventional Commits by semantic-release, and a release
+# publishes the moment a releasable commit lands on main.
+#
+# 2026-08-09 (Charles): retargeted from the separate `release-live` branch to
+# `main` directly — that branch had silently drifted 18+ commits behind main
+# (a real fix, db/index.ts's Neon-vs-node-postgres driver selection, never
+# made it into a release for months because it only ever lived on a third,
+# unrelated branch that fed neither main nor release-live), which broke
+# neosaas-website's build the day it finally got synced. `main` is now the
+# single source of truth for "ready to ship" — merging unvalidated
+# work-in-progress here is no longer safe (see chore/revert-admin-
+# modularization, PR #76, for the one-time cleanup this required). The old
+# `release-live` branch is retired, left in place only for history.
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-live
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # 27/10/2026 (Charles) : GitHub côté plateforme = application GitHub rangée dans Vault, jamais un jeton
+      # personnel. SYNC_BOT_GITHUB_TOKEN (jeton personnel du 15/07) était invalide depuis le 29/08 : aucune release
+      # ni propagation aux sites clients pendant deux mois. Jeton d'installation de neomnia-agent-creator
+      # (installée sur neosaastech), fabriqué à chaque passage, valable une heure.
+      - name: Jeton de l'application GitHub
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.PLATFORM_GITHUB_APP_ID }}
+          private-key: ${{ secrets.PLATFORM_GITHUB_APP_PRIVATE_KEY }}
+          owner: neosaastech
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run semantic-release
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          SYNC_BOT_GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          npx --yes \
+            -p semantic-release \
+            -p @semantic-release/changelog \
+            -p @semantic-release/git \
+            -p @semantic-release/exec \
+            -p conventional-changelog-conventionalcommits \
+            semantic-release

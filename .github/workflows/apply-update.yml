@@ -1,0 +1,207 @@
+name: apply-update
+
+# Triggered on demand (workflow_dispatch) from this site's own admin UI
+# ("Mises à jour" tab → "Appliquer le correctif"), via a GitHub API call
+# from app/api/admin/system/update/route.ts. Not automatic — an admin
+# chooses when this site pulls the latest public boilerplate release.
+#
+# Pulls the latest tagged release of neosaastech/neosaas (the same clean,
+# filtered artifact any self-hosted customer would get), syncs it into
+# this repo, and pushes to main — which triggers the normal Vercel
+# deployment via git integration. No database work happens here; the
+# build itself only ever runs additive migrations by default
+# (scripts/build-with-db.sh) since 2026-07-07.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag to sync from neosaastech/neosaas (defaults to latest)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  apply-update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout this site
+        uses: actions/checkout@v4
+
+      - name: Configure git identity
+        # Vercel's "Commit Author Required" seat protection blocks any
+        # deployment whose commit author isn't a paid team seat — confirmed
+        # live: a "Neomnia Bot <bot@neomnia.studio>" commit here got stuck
+        # in state=BLOCKED, seatBlock.blockCode=COMMIT_AUTHOR_REQUIRED,
+        # never deployed. This workflow only ever runs because an admin
+        # clicked "Appliquer le correctif" themselves, so attributing the
+        # commit to them is accurate, not just a workaround.
+        run: |
+          git config user.name "Charles Vandendriessche"
+          git config user.email "chvandendriessche@neomnia.net"
+
+      - name: Determine target version
+        id: version
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            TAG="${{ github.event.inputs.version }}"
+          else
+            # GET /tags is NOT sorted by recency — confirmed live 2026-07-07
+            # on neosaas-website: it returned a stale tag from hours earlier
+            # ahead of the release just published, so apply-update silently
+            # applied an older version. /releases/latest has real "latest
+            # published release" semantics (matches what create-github-release
+            # actually creates).
+            TAG=$(curl -s https://api.github.com/repos/neosaastech/neosaas/releases/latest \
+              | node -pe 'JSON.parse(require("fs").readFileSync(0)).tag_name')
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Applying version: $TAG"
+
+      - name: Clone public boilerplate at target tag
+        # Cloned OUTSIDE this checkout on purpose (${{ runner.temp }}, not a
+        # subdirectory of the repo) — confirmed live the hard way: cloning
+        # into ./source-repo made rsync --delete see that folder as
+        # destination cruft not present in the source's own top-level
+        # layout, and delete it out from under itself mid-transfer, which
+        # cascaded into deleting ~150 real files from this repo (reverted
+        # in commit 2fb2f50). Keeping source and destination in disjoint
+        # directory trees removes the whole failure class.
+        run: |
+          git clone --branch "${{ steps.version.outputs.tag }}" --depth 1 \
+            https://github.com/neosaastech/neosaas.git "${{ runner.temp }}/source-repo"
+
+      - name: Sync into this site (preserve local-only files)
+        run: |
+          # Exit code 24 ("some files vanished before they could be
+          # transferred") is a benign rsync warning on its own — seen here
+          # on the shallow-cloned .git objects — but always inspect the
+          # actual file list on any future change to this step; it was
+          # masking a real deletion bug once already (see clone step above).
+          rsync -av --delete \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.env*' \
+            --exclude='public/data/' \
+            --exclude='Dockerfile' \
+            --exclude='docker-compose*.yml' \
+            --exclude='.dockerignore' \
+            --exclude='node_modules/' \
+            --exclude='.next/' \
+            "${{ runner.temp }}/source-repo/" ./ || [ "$?" -eq 24 ]
+
+      - name: Commit and push
+        id: commit
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git add -A
+          if ! git diff-index --quiet HEAD; then
+            # No [skip ci] here on purpose — this push is exactly what's
+            # supposed to trigger the Dokploy autoDeploy webhook (this repo
+            # moved off Vercel; see CLAUDE-neosaas.md).
+            git commit -m "chore: apply update ${TAG} from neosaas boilerplate"
+            git push origin main
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Déjà à jour avec ${TAG}, rien à pousser."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Every Dokploy app that autoDeploys off this branch, each reachable
+      # at its own public domain -- confirmed live 2026-08-22: both the prod
+      # (app.neosaas.neokube.fr) and dev (dev.neosaas.neokube.fr) instances
+      # track branch "main", so one push here triggers both simultaneously.
+      # Poll each independently and callback into EACH site's own admin
+      # panel with ITS OWN outcome, since a given app's build can succeed
+      # while another's fails (different envs, different cached layers).
+      - name: Determine Dokploy targets for this branch
+        id: targets
+        if: steps.commit.outputs.pushed == 'true'
+        run: |
+          case "${{ github.ref_name }}" in
+            main)
+              echo 'targets=[{"applicationId":"S45McLcPFEUpdoo2hJAsf","callbackUrl":"https://app.neosaas.neokube.fr"},{"applicationId":"6pTRE9n2bfMKAgGwqs9BI","callbackUrl":"https://dev.neosaas.neokube.fr"}]' >> "$GITHUB_OUTPUT"
+              ;;
+            feat/admin-multilang-autotranslate-antd)
+              echo 'targets=[{"applicationId":"O5UY2G8Etep5eQZIVNVX-","callbackUrl":"https://styles.neosaas.neokube.fr"}]' >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::warning::No Dokploy target mapped for branch ${{ github.ref_name }} — skipping poll/callback"
+              echo 'targets=[]' >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
+      - name: Capture trigger timestamp
+        if: steps.commit.outputs.pushed == 'true'
+        id: baseline
+        run: echo "trigger_ts=$(date -u +%s000)" >> "$GITHUB_OUTPUT"
+
+      # Dokploy's autoDeploy webhook fires on its own once it sees the push
+      # (no explicit application.deploy call needed here) — this step only
+      # waits for and reports the outcome, matching each app's own build to
+      # its own deploymentId by createdAt (a "Manual deployment" via the API
+      # never gets the commit SHA in its description, only webhook-triggered
+      # deploys populate that field — confirmed same gotcha as neosaas-website's
+      # own apply-update.yml). 15min per target, not per run: targets are
+      # polled in parallel by the same loop, not serialized.
+      - name: Wait for each Dokploy deployment, then report outcome
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          UPDATE_CALLBACK_SECRET: ${{ secrets.UPDATE_CALLBACK_SECRET }}
+          TARGETS: ${{ steps.targets.outputs.targets }}
+          TRIGGER_TS: ${{ steps.baseline.outputs.trigger_ts }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          node -e '
+            const targets = JSON.parse(process.env.TARGETS);
+            const sinceTs = parseInt(process.env.TRIGGER_TS, 10) - 10000;
+
+            async function pollOne(target) {
+              const { applicationId, callbackUrl } = target;
+              for (let i = 0; i < 90; i++) {
+                const res = await fetch(
+                  `${process.env.DOKPLOY_URL}/api/deployment.all?applicationId=${applicationId}`,
+                  { headers: { "x-api-key": process.env.DOKPLOY_API_KEY } }
+                );
+                const deployments = await res.json();
+                const fresh = deployments.filter(d => new Date(d.createdAt).getTime() >= sinceTs);
+                const state = fresh.length ? fresh[0].status : "pending";
+                console.log(`[${applicationId}] [${i + 1}/90] state=${state}`);
+                if (state === "done") return { applicationId, callbackUrl, status: "succeeded" };
+                if (state === "error") return { applicationId, callbackUrl, status: "failed", error: "Dokploy deployment reported an error" };
+                await new Promise(r => setTimeout(r, 10000));
+              }
+              return { applicationId, callbackUrl, status: "failed", error: "Timed out after 15 minutes waiting for the deployment to complete" };
+            }
+
+            async function reportOne(result) {
+              try {
+                const res = await fetch(`${result.callbackUrl}/api/admin/system/update/callback`, {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    "x-update-callback-secret": process.env.UPDATE_CALLBACK_SECRET,
+                  },
+                  body: JSON.stringify({ status: result.status, version: process.env.TAG, error: result.error }),
+                });
+                console.log(`[${result.applicationId}] callback -> ${result.callbackUrl}: HTTP ${res.status}`);
+              } catch (err) {
+                console.log(`[${result.applicationId}] callback to ${result.callbackUrl} failed: ${err.message}`);
+              }
+            }
+
+            (async () => {
+              const results = await Promise.all(targets.map(pollOne));
+              await Promise.all(results.map(reportOne));
+              const anyFailed = results.some(r => r.status === "failed");
+              for (const r of results) {
+                console.log(`${r.applicationId}: ${r.status}${r.error ? " — " + r.error : ""}`);
+              }
+              if (anyFailed) process.exit(1);
+            })();
+          '

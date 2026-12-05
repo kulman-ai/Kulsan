@@ -1,0 +1,7 @@
+# Revue obligatoire par convention sur la branche release-live.
+# Le plan GitHub Free ne permet pas de verrou natif (branch protection)
+# sur un dépôt privé — ce fichier ne bloque pas techniquement un push
+# direct, mais force GitHub à demander la revue de @charlesvdd sur
+# toute PR touchant ces fichiers.
+
+* @charlesvdd
