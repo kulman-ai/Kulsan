@@ -38,7 +38,7 @@ export function HomeFallback({ locale }: { locale: string }) {
       <section className="w-full py-12 md:py-24 lg:py-32 bg-muted">
         <div className="container px-4 md:px-6">
           <div className="flex flex-col items-center justify-center space-y-4 text-center">
-            <Badge className="bg-brand text-white">Technology Stack</Badge>
+            <Badge className="bg-primary text-primary-foreground">Technology Stack</Badge>
             <h2 className="text-3xl font-bold tracking-tighter md:text-4xl">Built with Modern Technologies</h2>
             <p className="max-w-[900px] text-muted-foreground md:text-xl">
               NeoSaaS leverages the best technologies to deliver a robust, scalable, and secure platform.
@@ -84,7 +84,7 @@ export function HomeFallback({ locale }: { locale: string }) {
             </p>
             <div className="flex flex-col gap-2 min-[400px]:flex-row">
               <Link href="/auth/register">
-                <Button size="lg" className="bg-brand hover:bg-[#B26B27] text-white">
+                <Button size="lg" className="bg-primary hover:bg-primary/90 text-white">
                   Start Free Trial <ChevronRight className="ml-2 h-4 w-4" />
                 </Button>
               </Link>
@@ -102,7 +102,7 @@ export function HomeFallback({ locale }: { locale: string }) {
         <div className="container px-4 md:px-6">
           <div className="grid gap-6 lg:grid-cols-2 lg:gap-12">
             <div className="flex flex-col justify-center space-y-4">
-              <Badge className="bg-brand text-white w-fit">Why Choose NeoSaaS</Badge>
+              <Badge className="bg-primary text-primary-foreground w-fit">Why Choose NeoSaaS</Badge>
               <h2 className="text-3xl font-bold tracking-tighter md:text-4xl">Built for Scale</h2>
               <p className="max-w-[600px] text-muted-foreground md:text-xl">
                 NeoSaaS is designed to grow with your business, from your first customer to your millionth.
@@ -115,7 +115,7 @@ export function HomeFallback({ locale }: { locale: string }) {
                   { title: "Resend & Amazon SES", desc: "Reliable transactional emails with flexible configuration options." },
                 ].map((item) => (
                   <div key={item.title} className="flex items-start space-x-3">
-                    <Check className="h-5 w-5 text-brand mt-0.5 shrink-0" />
+                    <Check className="h-5 w-5 text-primary mt-0.5 shrink-0" />
                     <div>
                       <h3 className="font-bold">{item.title}</h3>
                       <p className="text-muted-foreground">{item.desc}</p>
