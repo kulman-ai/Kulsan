@@ -1,7 +1,6 @@
 "use client"
 
 import { usePathname } from "next/navigation"
-import Link from "next/link"
 import { Globe } from "lucide-react"
 import {
   DropdownMenu,
@@ -12,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { LOCALES, type Locale } from "@/app/[locale]/layout"
 import { useLocale } from "@/lib/i18n/use-locale"
+import { getSiteDictionary } from "@/lib/i18n/site-dictionary"
 
 const LOCALE_LABELS: Record<Locale, string> = {
   fr: "Français",
@@ -35,6 +35,7 @@ const LOCALE_LABELS: Record<Locale, string> = {
 export function LocaleSwitcher({ alternatePaths }: { alternatePaths?: Record<string, string> | null }) {
   const pathname = usePathname()
   const currentLocale = useLocale()
+  const { navigation: t } = getSiteDictionary(currentLocale)
 
   function pathForLocale(locale: Locale): string {
     const alternate = alternatePaths?.[locale]
@@ -55,15 +56,16 @@ export function LocaleSwitcher({ alternatePaths }: { alternatePaths?: Record<str
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="relative rounded-full">
           <Globe className="h-5 w-5" />
-          <span className="sr-only">Changer de langue</span>
+          <span className="sr-only">{t.changeLanguage}</span>
         </Button>
       </DropdownMenuTrigger>
+      {/* Reload the document so the root layout resolves the new HTML lang. */}
       <DropdownMenuContent align="end">
         {LOCALES.map((locale) => (
           <DropdownMenuItem key={locale} asChild disabled={locale === currentLocale}>
-            <Link href={pathForLocale(locale)} onClick={() => rememberLocale(locale)}>
+            <a href={pathForLocale(locale)} lang={locale} hrefLang={locale} aria-current={locale === currentLocale ? "page" : undefined} onClick={() => rememberLocale(locale)}>
               {LOCALE_LABELS[locale]}
-            </Link>
+            </a>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

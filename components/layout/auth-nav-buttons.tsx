@@ -4,6 +4,8 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Lock } from "lucide-react"
 import { type JWTPayload } from "@/lib/auth"
+import { useLocale } from "@/lib/i18n/use-locale"
+import { getSiteDictionary } from "@/lib/i18n/site-dictionary"
 
 /**
  * The auth-aware Login/Sign Up (logged out) or Dashboard (logged in) button
@@ -22,23 +24,25 @@ export function AuthNavButtons({
   variant?: "desktop" | "mobile"
   onNavigate?: () => void
 }) {
+  const { navigation: t } = getSiteDictionary(useLocale())
+
   if (variant === "mobile") {
     return user ? (
       <Link href="/dashboard" onClick={onNavigate}>
         <Button className="w-full gap-2">
           <Lock className="h-4 w-4" />
-          Dashboard
+          {t.dashboard}
         </Button>
       </Link>
     ) : (
       <>
         <Link href="/auth/login" onClick={onNavigate}>
           <Button variant="outline" className="w-full">
-            Login
+            {t.login}
           </Button>
         </Link>
         <Link href="/auth/register" onClick={onNavigate}>
-          <Button className="w-full bg-brand hover:bg-[#B26B27] text-white border-none">Sign Up</Button>
+          <Button className="w-full bg-brand hover:bg-[#B26B27] text-white border-none">{t.signUp}</Button>
         </Link>
       </>
     )
@@ -48,19 +52,19 @@ export function AuthNavButtons({
     <Link href="/dashboard">
       <Button variant="default" size="sm" className="gap-2">
         <Lock className="h-4 w-4" />
-        Dashboard
+        {t.dashboard}
       </Button>
     </Link>
   ) : (
     <>
       <Link href="/auth/login">
         <Button variant="outline" size="sm">
-          Login
+          {t.login}
         </Button>
       </Link>
       <Link href="/auth/register">
         <Button size="sm" className="bg-brand hover:bg-[#B26B27] text-white border-none">
-          Sign Up
+          {t.signUp}
         </Button>
       </Link>
     </>
