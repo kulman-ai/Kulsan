@@ -21,6 +21,7 @@ import {
   Headphones,
   Layers,
   LayoutGrid,
+  Plug,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -38,6 +39,12 @@ const catalogueItem = {
   name: "Catalog",
   href: "/dashboard",
   icon: LayoutGrid,
+}
+
+const connectorsItem = {
+  name: "Connectors",
+  href: "/dashboard/connectors",
+  icon: Plug,
 }
 
 /** Account management sub-menus (collapsible section) */
@@ -223,7 +230,7 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
     window.location.href = "/auth/login"
   }
 
-  const serviceItems: NavItem[] = [catalogueItem]
+  const serviceItems: NavItem[] = [catalogueItem, connectorsItem]
 
   return (
     <TooltipProvider delayDuration={0}>
