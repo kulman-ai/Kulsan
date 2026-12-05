@@ -8,6 +8,7 @@ import { testServiceConnection } from '@/lib/services';
 import type { ServiceEnvironment } from '@/lib/services/types';
 import { getCurrentUser, isAdmin } from '@/lib/auth/server';
 import { serviceApiRepository } from '@/lib/services';
+import { verifyNotionClient } from '@/lib/oauth/providers/notion';
 
 export async function POST(
   request: NextRequest,
@@ -118,6 +119,10 @@ export async function POST(
             // For AWS, we just validate the format for now
             // Real AWS testing would require AWS SDK
             result = { success: true, message: 'AWS credentials format is valid' };
+            break;
+
+          case 'notion':
+            result = await verifyNotionClient(testConfig.config?.clientId, testConfig.config?.clientSecret);
             break;
 
           default:
