@@ -12,7 +12,7 @@ export function NeoSaasArchitectureDiagram() {
         {/* Frontend Column */}
         <div className="space-y-4">
           <div className="text-center">
-            <div className="inline-block px-4 py-2 bg-brand text-white rounded-md font-semibold mb-4">Frontend</div>
+            <div className="inline-block px-4 py-2 bg-primary text-primary-foreground rounded-md font-semibold mb-4">Frontend</div>
           </div>
 
           <div className="space-y-3">
@@ -50,7 +50,7 @@ export function NeoSaasArchitectureDiagram() {
         {/* Backend Column */}
         <div className="space-y-4">
           <div className="text-center">
-            <div className="inline-block px-4 py-2 bg-brand text-white rounded-md font-semibold mb-4">Backend</div>
+            <div className="inline-block px-4 py-2 bg-primary text-primary-foreground rounded-md font-semibold mb-4">Backend</div>
           </div>
 
           <div className="space-y-3">
@@ -101,7 +101,7 @@ export function NeoSaasArchitectureDiagram() {
         {/* Deployment Column */}
         <div className="space-y-4">
           <div className="text-center">
-            <div className="inline-block px-4 py-2 bg-brand text-white rounded-md font-semibold mb-4">
+            <div className="inline-block px-4 py-2 bg-primary text-primary-foreground rounded-md font-semibold mb-4">
               Deployment
             </div>
           </div>
@@ -154,7 +154,7 @@ export function NeoSaasArchitectureDiagram() {
               refX="9"
               refY="3"
               orient="auto"
-              className="fill-brand"
+              className="fill-primary"
             >
               <polygon points="0 0, 10 3, 0 6" />
             </marker>
@@ -167,7 +167,7 @@ export function NeoSaasArchitectureDiagram() {
             stroke="currentColor"
             strokeWidth="2"
             markerEnd="url(#arrowhead)"
-            className="text-brand hidden md:block"
+            className="text-primary hidden md:block"
           />
           <line
             x1="60%"
@@ -177,7 +177,7 @@ export function NeoSaasArchitectureDiagram() {
             stroke="currentColor"
             strokeWidth="2"
             markerEnd="url(#arrowhead)"
-            className="text-brand hidden md:block"
+            className="text-primary hidden md:block"
           />
         </svg>
       </div>

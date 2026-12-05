@@ -44,7 +44,7 @@ export function PrelineHeroSplit({
           {/* Copy */}
           <div>
             {eyebrow && (
-              <p className="inline-flex items-center gap-x-1.5 rounded-full bg-brand/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-brand">
+              <p className="inline-flex items-center gap-x-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-primary">
                 {eyebrow}
               </p>
             )}
@@ -66,7 +66,7 @@ export function PrelineHeroSplit({
                       key={pill.label}
                       className="inline-flex items-center gap-x-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-muted-foreground shadow-xs"
                     >
-                      {pill.icon ? <Icon name={pill.icon} className="size-4 text-brand" /> : null}
+                      {pill.icon ? <Icon name={pill.icon} className="size-4 text-primary" /> : null}
                       {pill.label}
                     </span>
                   )
@@ -78,7 +78,7 @@ export function PrelineHeroSplit({
               {ctaLabel && ctaHref && (
                 <Link
                   href={ctaHref}
-                  className="inline-flex items-center justify-center gap-x-2 rounded-lg border border-transparent bg-brand px-4 py-3 text-sm font-medium text-white shadow-xs transition hover:bg-brand/90 focus:outline-hidden focus:ring-2 focus:ring-brand focus:ring-offset-2"
+                  className="inline-flex items-center justify-center gap-x-2 rounded-lg border border-transparent bg-primary px-4 py-3 text-sm font-medium text-primary-foreground shadow-xs transition hover:bg-primary/90 focus:outline-hidden focus:ring-2 focus:ring-primary focus:ring-offset-2"
                 >
                   {ctaLabel}
                 </Link>
@@ -86,7 +86,7 @@ export function PrelineHeroSplit({
               {secondaryCtaLabel && secondaryCtaHref && (
                 <Link
                   href={secondaryCtaHref}
-                  className="inline-flex items-center justify-center gap-x-2 rounded-lg border border-border bg-background px-4 py-3 text-sm font-medium text-foreground shadow-xs transition hover:bg-muted focus:outline-hidden focus:ring-2 focus:ring-brand focus:ring-offset-2"
+                  className="inline-flex items-center justify-center gap-x-2 rounded-lg border border-border bg-background px-4 py-3 text-sm font-medium text-foreground shadow-xs transition hover:bg-muted focus:outline-hidden focus:ring-2 focus:ring-primary focus:ring-offset-2"
                 >
                   {secondaryCtaLabel}
                 </Link>
@@ -98,7 +98,7 @@ export function PrelineHeroSplit({
               <div className="flex items-center gap-x-2">
                 <div className="flex gap-0.5">
                   {Array.from({ length: 5 }).map((_, i) => (
-                    <Star key={i} className="size-4 fill-amber-400 text-amber-400" />
+                    <Star key={i} className="size-4 fill-primary text-primary" />
                   ))}
                 </div>
                 <span className="text-sm text-muted-foreground">
@@ -119,8 +119,8 @@ export function PrelineHeroSplit({
                 className="aspect-4/3 h-auto max-w-full w-full"
               />
             </div>
-            <div className="pointer-events-none absolute -inset-e-6 -top-6 size-24 rounded-full bg-brand/20 blur-2xl" />
-            <div className="pointer-events-none absolute -bottom-6 -inset-s-6 size-32 rounded-full bg-brand/10 blur-3xl" />
+            <div className="pointer-events-none absolute -inset-e-6 -top-6 size-24 rounded-full bg-primary/20 blur-2xl" />
+            <div className="pointer-events-none absolute -bottom-6 -inset-s-6 size-32 rounded-full bg-primary/10 blur-3xl" />
           </div>
         </div>
       </div>

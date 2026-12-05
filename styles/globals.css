@@ -56,19 +56,19 @@
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
 
-  --color-brand-50: hsl(var(--brand-50));
-  --color-brand-100: hsl(var(--brand-100));
-  --color-brand-200: hsl(var(--brand-200));
-  --color-brand-300: hsl(var(--brand-300));
-  --color-brand-400: hsl(var(--brand-400));
-  --color-brand-500: hsl(var(--brand-500));
-  --color-brand-600: hsl(var(--brand-600));
-  --color-brand-700: hsl(var(--brand-700));
-  --color-brand-800: hsl(var(--brand-800));
-  --color-brand-900: hsl(var(--brand-900));
-  --color-brand-950: hsl(var(--brand-950));
-  --color-brand: hsl(var(--brand-500));
-  --color-brand-hover: hsl(var(--brand-600));
+  --color-brand-50: color-mix(in srgb, hsl(var(--primary)) 8%, hsl(var(--background)));
+  --color-brand-100: color-mix(in srgb, hsl(var(--primary)) 14%, hsl(var(--background)));
+  --color-brand-200: color-mix(in srgb, hsl(var(--primary)) 24%, hsl(var(--background)));
+  --color-brand-300: color-mix(in srgb, hsl(var(--primary)) 40%, hsl(var(--background)));
+  --color-brand-400: color-mix(in srgb, hsl(var(--primary)) 68%, hsl(var(--background)));
+  --color-brand-500: hsl(var(--primary));
+  --color-brand-600: color-mix(in srgb, hsl(var(--primary)) 87%, hsl(var(--foreground)));
+  --color-brand-700: color-mix(in srgb, hsl(var(--primary)) 72%, hsl(var(--foreground)));
+  --color-brand-800: color-mix(in srgb, hsl(var(--primary)) 56%, hsl(var(--foreground)));
+  --color-brand-900: color-mix(in srgb, hsl(var(--primary)) 40%, hsl(var(--foreground)));
+  --color-brand-950: color-mix(in srgb, hsl(var(--primary)) 26%, hsl(var(--foreground)));
+  --color-brand: hsl(var(--primary));
+  --color-brand-hover: var(--color-brand-600);
 
   --color-success: hsl(var(--success));
   --color-success-foreground: hsl(var(--success-foreground));

@@ -36,7 +36,7 @@ export function TestimonialsLayer({ eyebrow, title, items }: TestimonialsLayerPr
                       key={i}
                       className={
                         i < item.rating!
-                          ? "h-4 w-4 fill-brand text-brand"
+                          ? "h-4 w-4 fill-primary text-primary"
                           : "h-4 w-4 text-muted-foreground/30"
                       }
                     />
