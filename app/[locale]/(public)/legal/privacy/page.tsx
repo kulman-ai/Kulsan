@@ -1,3 +1,6 @@
+import { PageRenderer } from "@/components/pages/page-renderer"
+import { buildPageMetadata } from "@/lib/seo/page-metadata"
+import type { Locale } from "@/app/[locale]/layout"
 import { getPlatformConfig } from "@/lib/config"
 import { getLegalCompanyDetails } from "@/app/actions/legal"
 import { Mail, MapPin, Phone, Building2, User } from "lucide-react"
@@ -5,18 +8,20 @@ import { Button } from "@/components/ui/button"
 import Link from "next/link"
 import { privacyPageDictionary, resolveLegalLocale } from "@/lib/i18n/legal-dictionary"
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
+const pagePath = "/legal/privacy"
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params
   const t = privacyPageDictionary[resolveLegalLocale(locale)]
-  return {
-    title: t.metaTitle,
-    description: t.metaDescription,
-    keywords: ["privacy", "policy", "data protection", "GDPR", "personal information"],
-  }
+  return buildPageMetadata({ pagePath, locale, fallbackTitle: t.metaTitle, fallbackDescription: t.metaDescription })
 }
 
 export default async function PrivacyPolicyPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params
+  return <PageRenderer pagePath={pagePath} locale={locale} fallback={<PrivacyFallback locale={locale} />} />
+}
+
+async function PrivacyFallback({ locale }: { locale: string }) {
   const t = privacyPageDictionary[resolveLegalLocale(locale)]
   const config = await getPlatformConfig()
   const company = await getLegalCompanyDetails()

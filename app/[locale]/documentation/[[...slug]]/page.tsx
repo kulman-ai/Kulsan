@@ -6,6 +6,19 @@ import { pageLayers } from "@/db/schema"
 import { BlockRenderer, type PageLayerRow } from "@/components/layers/block-renderer"
 import { DOCS_BASE_PATH, getDocsSource } from "@/lib/docs/fumadocs-source"
 
+import { buildPageMetadata } from "@/lib/seo/page-metadata"
+import type { Locale } from "@/app/[locale]/layout"
+
+function getDocumentationPath(slug?: string[]) {
+  return slug?.length ? `${DOCS_BASE_PATH}/${slug.join("/")}` : DOCS_BASE_PATH
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: Locale; slug?: string[] }> }) {
+  const { locale, slug } = await params
+  const doc = (await getDocsSource(locale)).getPage(slug)
+  return buildPageMetadata({ pagePath: getDocumentationPath(slug), locale, fallbackTitle: doc?.data.title })
+}
+
 /**
  * Fumadocs only ever supplies the navigation shell (tree/title) here — the
  * actual content is the same page_layers + BlockRenderer pipeline every
@@ -19,7 +32,7 @@ export default async function DocumentationPage({
   params: Promise<{ locale: string; slug?: string[] }>
 }) {
   const { locale, slug } = await params
-  const pagePath = slug && slug.length > 0 ? `${DOCS_BASE_PATH}/${slug.join("/")}` : DOCS_BASE_PATH
+  const pagePath = getDocumentationPath(slug)
 
   const source = await getDocsSource(locale)
   const docPage = source.getPage(slug)

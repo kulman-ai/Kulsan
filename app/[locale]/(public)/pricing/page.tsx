@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
+import { useLocale } from "@/lib/i18n/use-locale"
+import { getSiteDictionary } from "@/lib/i18n/site-dictionary"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Check, Loader2, Calendar, ShoppingBag, Package, FileDown } from "lucide-react"
@@ -12,6 +14,7 @@ import * as Icons from "lucide-react"
 
 export default function PricingPage() {
   const router = useRouter()
+  const { pricing: t } = getSiteDictionary(useLocale())
   const [products, setProducts] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [isLoading, setIsLoading] = useState<string | null>(null)
@@ -35,14 +38,14 @@ export default function PricingPage() {
     try {
       const result = await addToCart(productId)
       if (result.success) {
-        notify.success("Product added to cart")
+        notify.success(t.added)
         router.push("/dashboard/checkout")
       } else {
-        notify.error(result.error || "Error adding to cart")
+        notify.error(result.error || t.addError)
       }
     } catch (error) {
       console.error("Purchase error:", error)
-      notify.error("An error occurred")
+      notify.error(t.genericError)
     } finally {
       setIsLoading(null)
     }
@@ -82,16 +85,16 @@ export default function PricingPage() {
 
   // Get button text based on product type
   const getButtonText = (product: any) => {
-    if (product.isFree) return "Free access"
+    if (product.isFree) return t.freeAccess
     switch (product.type) {
       case 'appointment':
-        return "Book appointment"
+        return t.book
       case 'digital':
-        return "Buy now"
+        return t.buy
       case 'physical':
-        return "Order now"
+        return t.order
       default:
-        return "Buy now"
+        return t.buy
     }
   }
 
@@ -100,7 +103,7 @@ export default function PricingPage() {
     const currency = product.currency === 'USD' ? '$' : '€'
 
     if (product.isFree) {
-      return { price: "Free", suffix: "", paymentLabel: "" }
+      return { price: t.free, suffix: "", paymentLabel: "" }
     }
 
     // Subscription pricing
@@ -108,32 +111,32 @@ export default function PricingPage() {
       if (product.subscriptionPriceMonthly) {
         return {
           price: `${currency}${(product.subscriptionPriceMonthly / 100).toFixed(0)}`,
-          suffix: "/mo",
+          suffix: t.month,
           paymentLabel: "subscription"
         }
       }
       if (product.subscriptionPriceYearly) {
         return {
           price: `${currency}${(product.subscriptionPriceYearly / 100).toFixed(0)}`,
-          suffix: "/yr",
+          suffix: t.year,
           paymentLabel: "subscription"
         }
       }
       if (product.subscriptionPriceWeekly) {
         return {
           price: `${currency}${(product.subscriptionPriceWeekly / 100).toFixed(0)}`,
-          suffix: "/wk",
+          suffix: t.week,
           paymentLabel: "subscription"
         }
       }
-      return { price: "Subscription", suffix: "", paymentLabel: "subscription" }
+      return { price: t.subscription, suffix: "", paymentLabel: "subscription" }
     }
 
     // Hourly rate
     if (product.paymentType === 'hourly' || (product.hourlyRate && product.hourlyRate > 0)) {
       return {
         price: `${currency}${(product.hourlyRate / 100).toFixed(0)}`,
-        suffix: "/hour",
+        suffix: t.hour,
         paymentLabel: "hourly"
       }
     }
@@ -142,18 +145,18 @@ export default function PricingPage() {
     if (product.price && product.price > 0) {
       return {
         price: `${currency}${(product.price / 100).toFixed(0)}`,
-        suffix: product.type === 'appointment' ? "/session" : "",
+        suffix: product.type === 'appointment' ? t.session : "",
         paymentLabel: "one_time"
       }
     }
 
-    return { price: "On request", suffix: "", paymentLabel: "" }
+    return { price: t.onRequest, suffix: "", paymentLabel: "" }
   }
 
   if (loading) {
     return (
       <div className="container py-12 md:py-24">
-        <div className="flex items-center justify-center min-h-[400px]">
+        <div role="status" aria-label={t.loading} className="flex items-center justify-center min-h-[400px]">
           <Loader2 className="h-8 w-8 animate-spin text-brand" />
         </div>
       </div>
@@ -164,10 +167,10 @@ export default function PricingPage() {
     <div className="container py-12 md:py-24">
       <div className="mx-auto max-w-3xl text-center">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl md:text-5xl">
-          Our Offers
+          {t.title}
         </h1>
         <p className="mt-4 text-lg text-muted-foreground">
-          Discover our products and services to accelerate your project.
+          {t.description}
         </p>
       </div>
 
@@ -187,13 +190,13 @@ export default function PricingPage() {
               >
                 {product.isFeatured && (
                   <div className="absolute -top-4 left-1/2 -translate-x-1/2">
-                    <Badge className="bg-[#22C55E] text-white">Popular</Badge>
+                    <Badge className="bg-[#22C55E] text-white">{t.popular}</Badge>
                   </div>
                 )}
 
                 {product.isFree && (
                   <div className="absolute -top-4 right-4">
-                    <Badge className="bg-brand text-white">Free</Badge>
+                    <Badge className="bg-brand text-white">{t.free}</Badge>
                   </div>
                 )}
 
@@ -231,7 +234,7 @@ export default function PricingPage() {
                             ? 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300'
                             : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                       }`}>
-                        {paymentLabel === 'subscription' ? 'Recurring subscription' : paymentLabel === 'hourly' ? 'Hourly rate' : 'One-time payment'}
+                        {paymentLabel === 'subscription' ? t.recurring : paymentLabel === 'hourly' ? t.hourly : t.oneTime}
                       </span>
                     )}
                   </div>
@@ -241,7 +244,7 @@ export default function PricingPage() {
                   {/* Features list */}
                   {features.length > 0 && (
                     <div className="space-y-2 mb-6">
-                      <p className="text-sm font-semibold">Included:</p>
+                      <p className="text-sm font-semibold">{t.included}</p>
                       <ul className="space-y-2 text-sm">
                         {features.map((feature: string, idx: number) => (
                           <li key={idx} className="flex items-start gap-2">
@@ -267,7 +270,7 @@ export default function PricingPage() {
                       {isLoading === product.id ? (
                         <>
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          Loading...
+                          {t.loading}
                         </>
                       ) : (
                         getButtonText(product)
@@ -284,9 +287,9 @@ export default function PricingPage() {
           <Card className="p-8">
             <div className="flex flex-col items-center gap-4">
               <ShoppingBag className="h-12 w-12 text-muted-foreground" />
-              <h2 className="text-xl font-semibold">No offers available</h2>
+              <h2 className="text-xl font-semibold">{t.empty}</h2>
               <p className="text-muted-foreground">
-                Our offers will be available soon. Check back later.
+                {t.emptyDescription}
               </p>
             </div>
           </Card>

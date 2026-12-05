@@ -68,7 +68,7 @@ async function fetchDocsFiles(locale: string) {
 export async function getDocsSource(locale: string) {
   const loader = dynamicLoader(
     { files: () => fetchDocsFiles(locale) },
-    { baseUrl: DOCS_BASE_PATH },
+    { baseUrl: `/${locale}${DOCS_BASE_PATH}` },
   )
   return loader.get()
 }

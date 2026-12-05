@@ -1,19 +1,24 @@
+import { PageRenderer } from "@/components/pages/page-renderer"
+import { buildPageMetadata } from "@/lib/seo/page-metadata"
+import type { Locale } from "@/app/[locale]/layout"
 import { getLatestTos } from "@/app/actions/legal"
 import { getPlatformConfig } from "@/lib/config"
 import { termsPageDictionary, resolveLegalLocale } from "@/lib/i18n/legal-dictionary"
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
+const pagePath = "/legal/terms"
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params
   const t = termsPageDictionary[resolveLegalLocale(locale)]
-  return {
-    title: t.metaTitle,
-    description: t.metaDescription,
-    keywords: ["terms", "service", "legal", "conditions", "agreement"],
-  }
+  return buildPageMetadata({ pagePath, locale, fallbackTitle: t.metaTitle, fallbackDescription: t.metaDescription })
 }
 
 export default async function TermsOfServicePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params
+  return <PageRenderer pagePath={pagePath} locale={locale} fallback={<TermsFallback locale={locale} />} />
+}
+
+async function TermsFallback({ locale }: { locale: string }) {
   const resolved = resolveLegalLocale(locale)
   const t = termsPageDictionary[resolved]
   const tosResult = await getLatestTos()
@@ -49,11 +54,7 @@ export default async function TermsOfServicePage({ params }: { params: Promise<{
         )}
       </p>
 
-      {/* tos.content is admin-authored HTML with no locale dimension in its
-          own schema (a single "active" version at a time) — out of scope
-          here per Charles (2026-07-15): routing/language of the surrounding
-          page matters more right now than splitting the CGU body itself
-          into per-locale content. */}
+      {/* The active agreement remains the fallback when no localized Payload page is published. */}
       <div dangerouslySetInnerHTML={{ __html: tos.content }} />
 
       <hr className="my-8" />

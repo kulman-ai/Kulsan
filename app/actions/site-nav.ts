@@ -238,7 +238,7 @@ async function getAlternateBlogPostPaths(slug: string, locale: string): Promise<
     const rows = await db
       .select({ slug: blogPosts.slug, locale: blogPosts.locale })
       .from(blogPosts)
-      .where(eq(blogPosts.translationGroupId, translationGroupId))
+      .where(and(eq(blogPosts.translationGroupId, translationGroupId), eq(blogPosts.isActive, true)))
 
     if (rows.length === 0) return null
 

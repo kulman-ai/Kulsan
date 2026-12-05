@@ -40,7 +40,7 @@ export function LocaleSwitcher({ alternatePaths }: { alternatePaths?: Record<str
   function pathForLocale(locale: Locale): string {
     const alternate = alternatePaths?.[locale]
     if (alternate) return `/${locale}${alternate === "/" ? "" : alternate}`
-    const rest = pathname.replace(/^\/(fr|en)/, "")
+    const rest = pathname.replace(/^\/(fr|en)(?=\/|$)/, "")
     return `/${locale}${rest || ""}`
   }
 
