@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ReactNode } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { BarChart3, CheckCircle2, Circle, Loader2, Plug, Search, Unplug } from "lucide-react"
+import { BarChart3, CheckCircle2, Circle, Database, Loader2, Plug, Search, Unplug } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -11,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { usePageTitle } from "@/hooks/use-page-title"
 import { notify } from "@/lib/notify"
 import { useConfirm } from "@/hooks/use-confirm"
+import { OdooConnectDialog } from "@/components/connectors/odoo-connect-dialog"
 
 // ─── Brand logos (inline SVG, no external request) ───────────────────────────
 
@@ -175,8 +177,8 @@ interface ConnectorsResponse {
   configured: Record<string, boolean>
 }
 
-// Only Notion has a working OAuth backend; the other cards still show "coming soon".
-const LIVE_CONNECTORS = new Set(["notion"])
+// Notion (OAuth) and Odoo (API key) work end to end; the other cards still show "coming soon".
+const LIVE_CONNECTORS = new Set(["notion", "odoo"])
 
 const ERROR_MESSAGES: Record<string, string> = {
   access_denied: "You cancelled the authorization.",
@@ -231,6 +233,14 @@ function ConnectorCard({ connector, connection, busy, onConnect, onDisconnect }:
           )}
         </div>
         <p className="flex-1 text-sm leading-relaxed text-muted-foreground">{connector.description}</p>
+        {connected && connector.id === "odoo" && (
+          <Button asChild className="w-full">
+            <Link href="/dashboard/connectors/odoo">
+              <Database className="mr-2 h-4 w-4" />
+              View Odoo data
+            </Link>
+          </Button>
+        )}
         {canDisconnect ? (
           <Button variant="outline" className="w-full" disabled={busy} onClick={() => onDisconnect(connector)}>
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Unplug className="mr-2 h-4 w-4" />}
@@ -257,6 +267,7 @@ export default function ConnectorsPage() {
   const [data, setData] = useState<ConnectorsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [odooOpen, setOdooOpen] = useState(false)
 
   const load = useCallback(
     () =>
@@ -303,6 +314,10 @@ export default function ConnectorsPage() {
   const handleConnect = (connector: Connector) => {
     if (!LIVE_CONNECTORS.has(connector.id)) {
       notify.info(`${connector.name} connection is coming soon.`)
+      return
+    }
+    if (connector.id === "odoo") {
+      setOdooOpen(true)
       return
     }
     if (!data?.configured[connector.id]) {
@@ -408,6 +423,16 @@ export default function ConnectorsPage() {
           </section>
         )
       })}
+
+      <OdooConnectDialog
+        open={odooOpen}
+        onOpenChange={setOdooOpen}
+        onConnected={(label) => {
+          setOdooOpen(false)
+          notify.success(`Odoo connected: ${label}.`)
+          load()
+        }}
+      />
 
       {filtered.length === 0 && (
         <p className="py-12 text-center text-sm text-muted-foreground">No connector matches “{query}”.</p>

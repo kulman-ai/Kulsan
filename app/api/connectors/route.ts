@@ -35,12 +35,15 @@ export async function GET(request: NextRequest) {
     .where(eq(oauthConnections.userId, user.userId));
 
   // The same table also holds social-login rows (github, google...): keep connectors only.
-  const connections = rows.filter((row) => row.provider in STORAGE_PROVIDERS).map((row) => {
+  const connections = rows.filter((row) => row.provider in STORAGE_PROVIDERS || row.provider === "odoo").map((row) => {
     const meta = (row.metadata ?? {}) as Record<string, unknown>;
     const workspaceName = typeof meta.workspace_name === "string" ? meta.workspace_name : null;
+    const odooLabel = typeof meta.company === "string" ? meta.company : typeof meta.url === "string" ? new URL(meta.url).host : null;
     const label = row.provider === "notion"
       ? workspaceName
-      : row.email && row.email !== "unknown" ? row.email : null;
+      : row.provider === "odoo"
+        ? odooLabel
+        : row.email && row.email !== "unknown" ? row.email : null;
     return { provider: row.provider, connectedAt: row.updatedAt ?? row.createdAt, label };
   });
 
@@ -51,5 +54,6 @@ export async function GET(request: NextRequest) {
     }),
   );
 
-  return NextResponse.json({ connections, configured: Object.fromEntries(entries) });
+  // Odoo needs no admin setup: each user brings their own Odoo address and API key.
+  return NextResponse.json({ connections, configured: { ...Object.fromEntries(entries), odoo: true } });
 }
