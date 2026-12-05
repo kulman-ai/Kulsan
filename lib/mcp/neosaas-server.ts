@@ -51,6 +51,7 @@ interface JsonRpcError {
 }
 
 const WRITE_TOOLS = new Set([
+  "reconnect_odoo",
   "apply_pilot_actions",
   "validate_change_set",
   "preview_diff",
@@ -88,6 +89,23 @@ function getTools() {
         type: "object",
         additionalProperties: false,
         properties: { resource: { type: "string", enum: ["customers", "quotes", "invoices", "products"] } },
+      },
+    },
+    {
+      name: "reconnect_odoo",
+      description: "Replace the authenticated user's existing Odoo connection after checking access to customers, quotes, invoices and products. Requires an MCP key tied to the account.",
+      annotations: { readOnlyHint: false },
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["url", "apiKey", "expectedHost"],
+        properties: {
+          url: { type: "string", maxLength: 300 },
+          apiKey: { type: "string", maxLength: 500 },
+          expectedHost: { type: "string", maxLength: 253 },
+          db: { type: "string", maxLength: 120 },
+          username: { type: "string", maxLength: 200 },
+        },
       },
     },
     {
@@ -290,6 +308,44 @@ async function callTool(
     } catch (error) {
       return { status: error instanceof OdooError ? error.code ?? "upstream_error" : "upstream_error", host, resource }
     }
+  }
+
+  if (name === "reconnect_odoo") {
+    if (auth.via !== "token" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(auth.userId)) {
+      throw new Error("Forbidden: reconnecting Odoo requires an MCP key tied to this KULSAN user")
+    }
+
+    const [{ replaceOdooConnection }, { ODOO_CONNECT_LIMIT, ODOO_RESOURCES, OdooError, connectOdoo, odooCredentialsSchema, readOdoo }, { checkRateLimit }] = await Promise.all([
+      import("@/lib/connectors/odoo-store"),
+      import("@/lib/connectors/odoo"),
+      import("@/lib/rate-limit"),
+    ])
+    const expectedHost = argumentsPayload?.expectedHost
+    const credentials = odooCredentialsSchema.safeParse(argumentsPayload)
+    if (!credentials.success || typeof expectedHost !== "string" ||
+        expectedHost.length > 253 || !/^[a-z0-9.-]+$/i.test(expectedHost)) {
+      throw new Error("Provide the expected Odoo hostname, the new address and its API key.")
+    }
+    const limit = await checkRateLimit(`odoo-connect:${auth.userId}`, ODOO_CONNECT_LIMIT)
+    if (!limit.allowed) throw new Error("Too many Odoo connection attempts. Try again later.")
+
+    const resources = Object.keys(ODOO_RESOURCES) as (keyof typeof ODOO_RESOURCES)[]
+    let hasRecords: Record<string, boolean> = {}
+    const host = await replaceOdooConnection(auth.userId, expectedHost.toLowerCase(), async () => {
+      const session = await connectOdoo(credentials.data)
+      const checks = await Promise.all(resources.map(async (resource) => {
+        try {
+          const records = await readOdoo(session, resource, 1)
+          return [resource, records.length > 0] as const
+        } catch (error) {
+          if (error instanceof OdooError) throw new Error(`${ODOO_RESOURCES[resource].label}: ${error.message}`)
+          throw new Error(`${ODOO_RESOURCES[resource].label}: could not validate the new Odoo connection.`)
+        }
+      }))
+      hasRecords = Object.fromEntries(checks)
+      return session
+    })
+    return { connected: true, host, hasRecords }
   }
 
   if (name === "get_feature") {
