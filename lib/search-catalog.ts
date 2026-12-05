@@ -100,6 +100,15 @@ export const dashboardPages: SearchElement[] = [
     requiresAuth: true
   },
   {
+    name: "My Kulsan",
+    path: "/dashboard/assistant",
+    category: "Account",
+    section: "dashboard",
+    keywords: ["assistant", "chat", "ai", "kulsan", "knowledge"],
+    description: "Chat with your personal assistant",
+    requiresAuth: true
+  },
+  {
     name: "Connectors",
     path: "/dashboard/connectors",
     category: "Account",
