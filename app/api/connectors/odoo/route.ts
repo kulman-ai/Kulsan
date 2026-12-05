@@ -1,28 +1,20 @@
 import { NextRequest, NextResponse } from "next/server"
-import { z } from "zod"
 import { getCurrentUser } from "@/lib/auth/server"
 import { checkRateLimit } from "@/lib/rate-limit"
-import { OdooError, connectOdoo } from "@/lib/connectors/odoo"
+import { ODOO_CONNECT_LIMIT, OdooError, connectOdoo, odooCredentialsSchema } from "@/lib/connectors/odoo"
 import { deleteOdooConnection, saveOdooConnection } from "@/lib/connectors/odoo-store"
-
-const ConnectBody = z.object({
-  url: z.string().min(1).max(300),
-  db: z.string().max(120).default(""),
-  username: z.string().max(200).default(""),
-  apiKey: z.string().min(1).max(500),
-})
 
 /** POST /api/connectors/odoo: checks the credentials against Odoo, then stores them encrypted. */
 export async function POST(request: NextRequest) {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
-  const limit = await checkRateLimit(`odoo-connect:${user.userId}`, { max: 10, windowMs: 15 * 60 * 1000 })
+  const limit = await checkRateLimit(`odoo-connect:${user.userId}`, ODOO_CONNECT_LIMIT)
   if (!limit.allowed) {
     return NextResponse.json({ error: `Too many attempts. Try again in ${Math.ceil((limit.retryAfterSeconds ?? 60) / 60)} min.` }, { status: 429 })
   }
 
-  const parsed = ConnectBody.safeParse(await request.json().catch(() => null))
+  const parsed = odooCredentialsSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: "Fill in the Odoo address and the API key." }, { status: 400 })
 
   try {

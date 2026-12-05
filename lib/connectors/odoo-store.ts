@@ -4,6 +4,8 @@ import { oauthConnections } from "@/db/schema"
 import { decrypt, encrypt } from "@/lib/email/utils/encryption"
 import type { OdooSession } from "./odoo"
 
+type NamedOdooSession = OdooSession & { name: string; company: string | null }
+
 // Odoo has no OAuth for third parties: the user's API key is stored encrypted in the same table
 // as the OAuth connectors, under provider "odoo".
 
@@ -18,9 +20,9 @@ interface OdooMetadata {
 
 const PROVIDER = "odoo"
 
-export async function saveOdooConnection(userId: string, session: OdooSession & { name: string; company: string | null }) {
+async function connectionValues(userId: string, session: NamedOdooSession) {
   const metadata: OdooMetadata = { url: session.url, db: session.db, uid: session.uid, api: session.api, name: session.name, company: session.company }
-  const values = {
+  return {
     userId,
     provider: PROVIDER,
     providerUserId: `${new URL(session.url).host}|${session.db}|${session.uid}`,
@@ -32,16 +34,42 @@ export async function saveOdooConnection(userId: string, session: OdooSession & 
     isActive: true,
     updatedAt: new Date(),
   }
+}
+
+function forUser(userId: string) {
+  return and(eq(oauthConnections.userId, userId), eq(oauthConnections.provider, PROVIDER))
+}
+
+export async function saveOdooConnection(userId: string, session: NamedOdooSession) {
+  const values = await connectionValues(userId, session)
   const existing = await db.query.oauthConnections.findFirst({
-    where: and(eq(oauthConnections.userId, userId), eq(oauthConnections.provider, PROVIDER)),
+    where: forUser(userId),
   })
   if (existing) await db.update(oauthConnections).set(values).where(eq(oauthConnections.id, existing.id))
   else await db.insert(oauthConnections).values(values)
 }
 
+export async function replaceOdooConnection(userId: string, expectedHost: string, connect: () => Promise<NamedOdooSession>) {
+  const owner = forUser(userId)
+  const existing = await db.query.oauthConnections.findFirst({
+    where: owner,
+    columns: { id: true, updatedAt: true, metadata: true },
+  })
+  const metadata = existing?.metadata as OdooMetadata | undefined
+  if (!existing || typeof metadata?.url !== "string" || URL.parse(metadata.url)?.hostname !== expectedHost) {
+    throw new Error("The current Odoo connection does not match the expected host. Check its status and try again.")
+  }
+  const values = await connectionValues(userId, await connect())
+  const [updated] = await db.update(oauthConnections).set(values)
+    .where(and(owner, eq(oauthConnections.id, existing.id), eq(oauthConnections.updatedAt, existing.updatedAt)))
+    .returning({ id: oauthConnections.id })
+  if (!updated) throw new Error("The Odoo connection changed during the check. Check its status and try again.")
+  return new URL(values.metadata.url).hostname
+}
+
 export async function loadOdooSession(userId: string): Promise<OdooSession | null> {
   const row = await db.query.oauthConnections.findFirst({
-    where: and(eq(oauthConnections.userId, userId), eq(oauthConnections.provider, PROVIDER)),
+    where: forUser(userId),
   })
   if (!row?.accessToken || !row.metadata) return null
   const meta = row.metadata as OdooMetadata
@@ -51,7 +79,7 @@ export async function loadOdooSession(userId: string): Promise<OdooSession | nul
 export async function deleteOdooConnection(userId: string) {
   const deleted = await db
     .delete(oauthConnections)
-    .where(and(eq(oauthConnections.userId, userId), eq(oauthConnections.provider, PROVIDER)))
+    .where(forUser(userId))
     .returning({ id: oauthConnections.id })
   return deleted.length > 0
 }

@@ -19,6 +19,15 @@ export interface OdooCredentials {
   apiKey: string
 }
 
+export const odooCredentialsSchema = z.object({
+  url: z.string().min(1).max(300),
+  db: z.string().max(120).default(""),
+  username: z.string().max(200).default(""),
+  apiKey: z.string().min(1).max(500),
+})
+
+export const ODOO_CONNECT_LIMIT = { max: 10, windowMs: 15 * 60 * 1000 }
+
 export interface OdooSession extends OdooCredentials {
   uid: number
   api: "json2" | "jsonrpc"

@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
     [
       "list_features",
       "get_odoo_connection_status",
+      "reconnect_odoo",
       "get_feature",
       "list_content_blocks",
       "propose_content_page",
