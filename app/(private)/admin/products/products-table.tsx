@@ -1,6 +1,7 @@
 "use client"
 
-import { isFreeProduct } from "@/lib/product-pricing"
+import { getPricingMode, getQuoteContactUrl, isFreeProduct, type PricingMode } from "@/lib/product-pricing"
+import { PricingModeFields } from "./pricing-mode-fields"
 import { useConfirm } from "@/hooks/use-confirm"
 import { useState, useRef, useEffect, forwardRef, useImperativeHandle } from "react"
 import { useRouter } from "next/navigation"
@@ -84,6 +85,8 @@ interface VatRate {
 }
 
 interface Product {
+  isFree?: boolean
+  contactUrl?: string | null
   id: string
   title: string
   description?: string | null
@@ -192,6 +195,8 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
     title: string;
     subtitle: string;
     description: string;
+    pricingMode: PricingMode;
+    contactUrl: string;
     price: string;
     hourlyRate: string;
     currency: string;
@@ -218,6 +223,8 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
     title: '',
     subtitle: '',
     description: '',
+    pricingMode: 'fixed',
+    contactUrl: '',
     price: '',
     hourlyRate: '',
     currency: 'EUR',
@@ -295,6 +302,8 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
         title: detailsProduct.title,
         subtitle: (detailsProduct as any).subtitle || '',
         description: detailsProduct.description || '',
+        pricingMode: getPricingMode(detailsProduct),
+        contactUrl: detailsProduct.contactUrl ?? "",
         price: (detailsProduct.price / 100).toFixed(2),
         hourlyRate: detailsProduct.hourlyRate ? (detailsProduct.hourlyRate / 100).toFixed(2) : '',
         currency: detailsProduct.currency || 'EUR',
@@ -312,7 +321,7 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
         autoGenerateLicense: !(detailsProduct as any).licenseKey, // Auto if no custom key exists
         licenseInstructions: (detailsProduct as any).licenseInstructions || '',
         // Payment type fields v5.0
-        paymentType: detailsProduct.paymentType || 'one_time',
+        paymentType: detailsProduct.paymentType === 'custom' ? 'one_time' : detailsProduct.paymentType || 'one_time',
         recurrenceType: detailsProduct.subscriptionPriceWeekly
           ? 'weekly'
           : detailsProduct.subscriptionPriceMonthly
@@ -336,6 +345,8 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
       title: '',
       subtitle: '',
       description: '',
+      pricingMode: 'fixed',
+      contactUrl: '',
       price: '0.00',
       hourlyRate: '',
       currency: 'EUR',
@@ -875,8 +886,14 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
       return
     }
     
-    const basePrice = editValues.price.trim() === "" ? null : Number(editValues.price)
-    const hourlyRate = editValues.hourlyRate.trim() === "" ? null : Number(editValues.hourlyRate)
+    const isFixed = editValues.pricingMode === 'fixed'
+    const contactUrl = getQuoteContactUrl(editValues.contactUrl)
+    if (editValues.pricingMode === 'custom' && !contactUrl) {
+      notify.error('Enter a valid contact URL for custom pricing')
+      return
+    }
+    const basePrice = !isFixed ? 0 : editValues.price.trim() === "" ? null : Number(editValues.price)
+    const hourlyRate = !isFixed ? null : editValues.hourlyRate.trim() === "" ? null : Number(editValues.hourlyRate)
 
     if ([basePrice, hourlyRate].some((amount) => amount !== null && (!Number.isFinite(amount) || amount < 0))) {
       notify.error("Prices must be valid amounts of 0 or greater")
@@ -888,7 +905,7 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
       return
     }
 
-    if (editValues.paymentType === 'subscription' && (!editValues.recurrenceType || basePrice === null || basePrice <= 0)) {
+    if (isFixed && editValues.paymentType === 'subscription' && (!editValues.recurrenceType || basePrice === null || basePrice <= 0)) {
       notify.error("Select a recurrence period and enter a positive subscription price")
       return
     }
@@ -896,7 +913,7 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
     try {
       const priceInCents = Math.round((basePrice ?? 0) * 100)
       const hourlyRateInCents = hourlyRate === null ? null : Math.round(hourlyRate * 100)
-      const paymentType = (editValues.type === "digital" || editValues.type === "appointment") ? editValues.paymentType : "one_time"
+      const paymentType = editValues.pricingMode === "custom" ? "custom" : isFixed && (editValues.type === "digital" || editValues.type === "appointment") ? editValues.paymentType : "one_time"
       const isFree = isFreeProduct({ price: priceInCents, hourlyRate: hourlyRateInCents, paymentType })
       console.log('[ProductsTable] handleSaveFromPanel - Price conversion:', editValues.price, editValues.currency, '=', priceInCents, 'cents')
       
@@ -909,11 +926,12 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
         subtitle: editValues.subtitle.trim() || null,
         description: editValues.description.trim() || null,
         price: priceInCents,
+        contactUrl: editValues.pricingMode === 'custom' ? contactUrl : null,
         isFree,
         hourlyRate: hourlyRateInCents,
         currency: editValues.currency,
         type: editValues.type,
-        vatRateId: editValues.vatRateId || null,
+        vatRateId: isFixed ? (editValues.vatRateId || null) : null,
         isPublished: editValues.isPublished,
         isFeatured: editValues.isFeatured,
         icon: editValues.icon,
@@ -928,9 +946,9 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
         licenseInstructions: editValues.type === 'digital' ? (editValues.licenseInstructions.trim() || null) : null,
         // Payment type fields v5.0
         paymentType,
-        subscriptionPriceWeekly: editValues.paymentType === 'subscription' && editValues.recurrenceType === 'weekly' ? priceInCents : null,
-        subscriptionPriceMonthly: editValues.paymentType === 'subscription' && editValues.recurrenceType === 'monthly' ? priceInCents : null,
-        subscriptionPriceYearly: editValues.paymentType === 'subscription' && editValues.recurrenceType === 'yearly' ? priceInCents : null
+        subscriptionPriceWeekly: paymentType === 'subscription' && editValues.recurrenceType === 'weekly' ? priceInCents : null,
+        subscriptionPriceMonthly: paymentType === 'subscription' && editValues.recurrenceType === 'monthly' ? priceInCents : null,
+        subscriptionPriceYearly: paymentType === 'subscription' && editValues.recurrenceType === 'yearly' ? priceInCents : null
       }
       
       // Si c'est une modification, ajouter l'id
@@ -1341,12 +1359,12 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
                     />
                   ) : (
                     <div
-                      onClick={() => setEditingCell({ id: product.id, field: "price" })}
+                      onClick={() => product.paymentType !== "custom" && setEditingCell({ id: product.id, field: "price" })}
                       className="font-semibold cursor-pointer hover:bg-muted/50 px-2 py-1 rounded"
                     >
                       {(() => {
-                        // Afficher "Free" seulement si ni prix de base ni prix horaire
-                        if (product.price === 0 && !product.hourlyRate) {
+                        if (product.paymentType === "custom") return "Custom pricing"
+                        if (isFreeProduct(product)) {
                           return "Free"
                         }
                         // Subscription: show the active subscription price with suffix
@@ -2117,7 +2135,7 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
                         )}
 
                         {/* Payment Type Section - For digital and appointment types */}
-                        {(editValues.type === 'digital' || editValues.type === 'appointment') && (
+                        {editValues.pricingMode === 'fixed' && (editValues.type === 'digital' || editValues.type === 'appointment') && (
                           <div className="space-y-3 p-4 rounded-lg border-2 border-emerald-200 bg-emerald-50/50 dark:bg-emerald-950/20 dark:border-emerald-800">
                             <div className="flex items-center gap-2">
                               <CreditCard className="h-4 w-4 text-emerald-600" />
@@ -2400,6 +2418,13 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
                         Pricing
                       </h3>
                       <div className="p-4 rounded-lg border bg-card space-y-4">
+                        <PricingModeFields
+                          mode={editValues.pricingMode}
+                          contactUrl={editValues.contactUrl}
+                          onModeChange={(pricingMode) => setEditValues({ ...editValues, pricingMode })}
+                          onContactUrlChange={(contactUrl) => setEditValues({ ...editValues, contactUrl })}
+                        />
+                        {editValues.pricingMode === "fixed" && <>
                         {/* Sélecteur de monnaie */}
                         <div className="space-y-2">
                           <Label className="text-xs">Currency *</Label>
@@ -2543,6 +2568,7 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
                             )
                           }
                         })()}
+                        </>}
                       </div>
                     </div>
                     
@@ -2581,7 +2607,9 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
                                 title: detailsProduct.title,
                                 subtitle: (detailsProduct as any).subtitle || '',
                                 description: detailsProduct.description || '',
-                                price: (detailsProduct.price / 100).toFixed(2),
+                                pricingMode: getPricingMode(detailsProduct),
+        contactUrl: detailsProduct.contactUrl ?? "",
+        price: (detailsProduct.price / 100).toFixed(2),
                                 hourlyRate: detailsProduct.hourlyRate ? (detailsProduct.hourlyRate / 100).toFixed(2) : '',
                                 currency: detailsProduct.currency || 'EUR',
                                 type: detailsProduct.type || 'digital',
@@ -2598,7 +2626,7 @@ export const ProductsTable = forwardRef<ProductsTableHandle, ProductsTableProps>
                                 autoGenerateLicense: !(detailsProduct as any).licenseKey,
                                 licenseInstructions: (detailsProduct as any).licenseInstructions || '',
                                 // Payment type fields v5.0
-                                paymentType: detailsProduct.paymentType || 'one_time',
+                                paymentType: detailsProduct.paymentType === 'custom' ? 'one_time' : detailsProduct.paymentType || 'one_time',
                                 recurrenceType: detailsProduct.subscriptionPriceWeekly
                                   ? 'weekly'
                                   : detailsProduct.subscriptionPriceMonthly
