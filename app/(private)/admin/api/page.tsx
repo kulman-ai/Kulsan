@@ -579,6 +579,16 @@ export default function AdminApiPage() {
         return !!(githubConfig.clientId && githubConfig.clientSecret)
       case "google":
         return !!(googleConfig.clientId && googleConfig.clientSecret)
+      case "microsoft":
+        return !!(microsoftConfig.clientId && microsoftConfig.clientSecret)
+      case "google-drive":
+        return !!(googleDriveConfig.clientId && googleDriveConfig.clientSecret)
+      case "dropbox":
+        return !!(dropboxConfig.clientId && dropboxConfig.clientSecret)
+      case "notion":
+        return !!(notionConfig.clientId && notionConfig.clientSecret)
+      case "microsoft-sharepoint":
+        return !!(microsoftSharepointConfig.clientId && microsoftSharepointConfig.clientSecret)
       default:
         return false
     }
@@ -806,6 +816,11 @@ export default function AdminApiPage() {
       paypalConfig,
       githubConfig,
       googleConfig,
+      microsoftConfig,
+      googleDriveConfig,
+      dropboxConfig,
+      notionConfig,
+      microsoftSharepointConfig,
     })
     if (signature === lastAutoSavedSignatureRef.current) {
       return
@@ -820,7 +835,7 @@ export default function AdminApiPage() {
       if (autoSaveTimeoutRef.current) clearTimeout(autoSaveTimeoutRef.current)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dialogOpen, selectedService, environment, scalewayConfig, resendConfig, awsConfig, stripeConfig, paypalConfig, githubConfig, googleConfig])
+  }, [dialogOpen, selectedService, environment, scalewayConfig, resendConfig, awsConfig, stripeConfig, paypalConfig, githubConfig, googleConfig, microsoftConfig, googleDriveConfig, dropboxConfig, notionConfig, microsoftSharepointConfig])
 
   const handleTest = async (config: ApiConfig) => {
     setTestingId(config.id)
