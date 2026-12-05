@@ -33,7 +33,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   const config = await impl.getConfiguration("production", request.url);
-  if (!config || (provider === "microsoft-sharepoint" && !config.isActive)) {
+  if (!config) {
     return NextResponse.json({ error: `${provider} is not configured (admin/api)` }, { status: 503 });
   }
 

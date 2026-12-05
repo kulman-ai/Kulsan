@@ -233,7 +233,7 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
 
   const serviceItems: NavItem[] = [
     catalogueItem,
-    { name: "Documents", href: "/dashboard/documents", icon: FolderOpen },
+    { name: "Document", href: "/dashboard/documents", icon: FolderOpen },
     connectorsItem,
   ]
 

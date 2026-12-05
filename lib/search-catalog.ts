@@ -82,12 +82,12 @@ export const dashboardPages: SearchElement[] = [
     requiresAuth: true
   },
   {
-    name: "Documents",
+    name: "Document",
     path: "/dashboard/documents",
     category: "Documents",
     section: "dashboard",
-    keywords: ["documents", "files", "microsoft", "onedrive", "sharepoint"],
-    description: "Browse Microsoft OneDrive and SharePoint documents",
+    keywords: ["document", "documents", "files"],
+    description: "View linked documents",
     requiresAuth: true
   },
   {
