@@ -28,12 +28,12 @@ export function AuthNavButtons({
 
   if (variant === "mobile") {
     return user ? (
-      <Link href="/dashboard" onClick={onNavigate}>
-        <Button className="w-full gap-2">
-          <Lock className="h-4 w-4" />
+      <Button asChild size="default" className="w-full rounded-md">
+        <Link href="/dashboard" onClick={onNavigate}>
+          <Lock className="size-4" aria-hidden="true" />
           {t.dashboard}
-        </Button>
-      </Link>
+        </Link>
+      </Button>
     ) : (
       <>
         <Link href="/auth/login" onClick={onNavigate}>
@@ -49,12 +49,12 @@ export function AuthNavButtons({
   }
 
   return user ? (
-    <Link href="/dashboard">
-      <Button variant="default" size="sm" className="gap-2">
-        <Lock className="h-4 w-4" />
+    <Button asChild size="default" className="rounded-md">
+      <Link href="/dashboard">
+        <Lock className="size-4" aria-hidden="true" />
         {t.dashboard}
-      </Button>
-    </Link>
+      </Link>
+    </Button>
   ) : (
     <>
       <Link href="/auth/login">

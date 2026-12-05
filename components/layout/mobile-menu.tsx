@@ -1,6 +1,9 @@
 "use client"
 import { useState } from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { cn } from "@/lib/utils"
+import { activeNavUnderline, getPublicNavState, navFocus } from "./public-nav-state"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Menu } from "lucide-react"
@@ -25,11 +28,13 @@ interface MobileMenuProps {
 export function MobileMenu({ user, showAuthButtons = true, items }: MobileMenuProps) {
   const { siteName, siteNameStyle, siteNameHtml } = usePlatformConfig()
   const locale = useLocale()
+  const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const { navigation: t } = getSiteDictionary(locale)
   const navItems: NavLink[] = items?.length ? items : [
     { href: "", label: t.home },
     { href: "/pricing", label: t.pricing },
+    { href: "/documentation", label: t.documentation },
     { href: "/legal/privacy", label: t.privacy },
     { href: "/legal/terms", label: t.terms },
   ]
@@ -37,7 +42,7 @@ export function MobileMenu({ user, showAuthButtons = true, items }: MobileMenuPr
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="md:hidden">
+        <Button variant="ghost" size="icon" className="lg:hidden">
           <Menu className="h-6 w-6" />
           <span className="sr-only">{t.openMenu}</span>
         </Button>
@@ -50,20 +55,23 @@ export function MobileMenu({ user, showAuthButtons = true, items }: MobileMenuPr
           <nav aria-label={t.main} className="flex flex-col space-y-4">
             {navItems.map((link) => {
               const href = link.href ? `/${locale}${link.href}` : `/${locale}`
+              const { current, active } = getPublicNavState(pathname, href, locale)
               return (
                 <div key={link.label} className="flex flex-col">
-                  <Link href={href} className="text-lg font-medium hover:text-brand" onClick={() => setOpen(false)}>
+                  <Link href={href} aria-current={current ? "page" : undefined} className={cn("w-fit text-lg font-medium hover:text-foreground hover:underline hover:decoration-primary hover:decoration-2 underline-offset-[6px]", navFocus, active && activeNavUnderline)} onClick={() => setOpen(false)}>
                     {link.label}
                   </Link>
                   {link.children && link.children.length > 0 && (
                     <div className="mt-2 flex flex-col space-y-2 border-l pl-4">
                       {link.children.map((child) => {
                         const childHref = child.href ? `/${locale}${child.href}` : `/${locale}`
+                        const childState = getPublicNavState(pathname, childHref, locale)
                         return (
                           <Link
                             key={child.label}
                             href={childHref}
-                            className="text-sm text-muted-foreground hover:text-brand"
+                            aria-current={childState.current ? "page" : undefined}
+                            className={cn("w-fit text-sm text-muted-foreground hover:text-foreground hover:underline hover:decoration-primary hover:decoration-2 underline-offset-[6px]", navFocus, childState.active && activeNavUnderline)}
                             onClick={() => setOpen(false)}
                           >
                             {child.label}

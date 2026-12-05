@@ -25,24 +25,6 @@ interface SiteHeaderProps {
   alternatePaths?: Record<string, string> | null
 }
 
-const inlineSvgPrefix = "data:image/svg+xml;base64,"
-
-function resolveHeaderLogo(src: string, siteName: string) {
-  if (siteName.toUpperCase() !== "KULSAN" || !src.startsWith(inlineSvgPrefix)) return src
-
-  try {
-    // The old KULSAN SVG wraps an opaque JPEG mislabeled as a PNG.
-    const svg = atob(src.slice(inlineSvgPrefix.length))
-    if (svg.includes('href="data:image/png;base64,/9j/')) {
-      return "/images/kulsan-header-symbol.png"
-    }
-  } catch {
-    // Preserve the configured source when it cannot be decoded.
-  }
-
-  return src
-}
-
 export function SiteHeader({ user, headerConfig, alternatePaths }: SiteHeaderProps) {
   const platformConfig = usePlatformConfig()
   const { siteName, siteNameStyle, siteNameHtml, logo, logoDisplayMode, socialLinks: platformSocialLinks } = platformConfig
@@ -65,8 +47,9 @@ export function SiteHeader({ user, headerConfig, alternatePaths }: SiteHeaderPro
   const navItems = interpolateDeep(headerConfig?.navItems, variables)
   const ctaLabel = headerConfig?.ctaLabel ? interpolateTemplateString(headerConfig.ctaLabel, variables) : undefined
 
-  // Logo : surcharge du Header si fournie, sinon logo du site, sinon défaut.
-  const logoSrc = resolveHeaderLogo(headerConfig?.logoUrl || logo || "/images/logo_neolux.jpg", siteName)
+  const logoSrc = siteName.trim().toUpperCase() === "KULSAN"
+    ? "/images/kulsan-header-symbol.svg"
+    : headerConfig?.logoUrl || logo || "/images/logo_neolux.jpg"
 
   // Marque : brandDisplay du Header prime ; "inherit" (ou absent) retombe sur
   // le logoDisplayMode du tenant = comportement historique exact.
@@ -89,11 +72,11 @@ export function SiteHeader({ user, headerConfig, alternatePaths }: SiteHeaderPro
 
   return (
     <header className="sticky top-0 z-40 w-full border-b bg-background">
-      <div className="container flex h-16 items-center space-x-4 sm:justify-between sm:space-x-0">
-        <div className="flex items-center gap-2">
+      <div className="container flex h-16 items-center gap-6">
+        <div className="flex shrink-0 items-center">
           <Link href={`/${locale}`} className="flex items-center gap-2">
             {showLogo && (
-              <Image src={logoSrc} alt={siteName} width={32} height={32} className="object-contain" />
+              <Image src={logoSrc} alt={showSiteName ? "" : siteName} width={32} height={32} className="size-8 shrink-0 object-contain" />
             )}
             {showSiteName && (
               <SiteNameText siteName={siteName} siteNameStyle={siteNameStyle} siteNameHtml={siteNameHtml} className="font-bold text-lg" />
@@ -101,18 +84,18 @@ export function SiteHeader({ user, headerConfig, alternatePaths }: SiteHeaderPro
           </Link>
         </div>
         <MainNav items={navItems} />
-        <div className="flex flex-1 items-center justify-end space-x-4">
-          <nav className="flex items-center space-x-1">
+        <div className="ms-auto flex shrink-0 items-center">
+          <nav className="flex items-center gap-1">
             <MobileMenu user={user} showAuthButtons={showAuthButtons} items={navItems} />
             {ctaLabel && headerConfig?.ctaHref && (
-              <Link href={headerConfig.ctaHref} className="hidden md:block">
+              <Link href={headerConfig.ctaHref} className="hidden lg:block">
                 <Button size="sm" variant="outline">
                   {ctaLabel}
                 </Button>
               </Link>
             )}
             {showSocialLinks && socialLinks.length > 0 && (
-              <div className="hidden md:flex items-center space-x-2 mr-2">
+              <div className="hidden lg:flex items-center space-x-2 mr-2">
                 {socialLinks.map((social) => (
                   <Link
                     key={social.url}
@@ -130,7 +113,7 @@ export function SiteHeader({ user, headerConfig, alternatePaths }: SiteHeaderPro
             {showLocaleSwitcher && <LocaleSwitcher alternatePaths={alternatePaths} />}
             {showThemeSwitch && <ThemeToggle />}
             {showAuthButtons && (
-              <div className="hidden md:flex space-x-1">
+              <div className="hidden lg:flex items-center gap-2">
                 <AuthNavButtons user={user} />
               </div>
             )}
