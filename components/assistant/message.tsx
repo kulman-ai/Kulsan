@@ -2,7 +2,8 @@
 
 import { Fragment, useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
-import { ArrowRight, Check, Copy, FileText, Layers, RotateCcw, Sparkles } from "lucide-react"
+import { ArrowRight, Check, Compass, Copy, FileText, Layers, RotateCcw, Sparkles } from "lucide-react"
+import { formatDate } from "@/components/harness/shared"
 import { Button } from "@/components/ui/button"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
@@ -21,11 +22,14 @@ function Caret() {
   return <span className="ml-0.5 inline-block h-[1.1em] w-[2px] translate-y-[0.2em] animate-pulse bg-primary motion-reduce:animate-none" aria-hidden />
 }
 
-function renderInline(text: string, sources: Source[] | undefined, onCite: (id: number) => void): ReactNode[] {
+function renderInline(text: string, sources: Source[] | undefined, onCite?: (id: number) => void): ReactNode[] {
   return text.split(/(\[\d+\])/g).map((part, i) => {
     const match = part.match(/^\[(\d+)\]$/)
     const source = match ? sources?.find((s) => s.id === Number(match[1])) : undefined
     if (!source) return <Fragment key={i}>{part}</Fragment>
+    if (!onCite) {
+      return <span key={i} title={source.title} className="mx-0.5 rounded-md bg-primary/15 px-1 font-mono text-xs font-semibold text-primary">[{source.id}]</span>
+    }
     return (
       <button
         key={i}
@@ -41,7 +45,7 @@ function renderInline(text: string, sources: Source[] | undefined, onCite: (id: 
   })
 }
 
-function Prose({ text, sources, onCite, caret }: { text: string; sources?: Source[]; onCite: (id: number) => void; caret?: boolean }) {
+function Prose({ text, sources, onCite, caret }: { text: string; sources?: Source[]; onCite?: (id: number) => void; caret?: boolean }) {
   const blocks = text.split("\n\n")
   return (
     <div className="space-y-4 text-[15px] leading-7 text-foreground">
@@ -118,7 +122,7 @@ export function AssistantMessage({ message, streaming, isLast, highlighted, onCi
   streaming: boolean
   isLast: boolean
   highlighted: number | null
-  onCite: (id: number) => void
+  onCite?: (id: number) => void
   /** Title of the card this answer created or completed, when it still exists. */
   cardTitle?: string
   cardShared?: boolean
@@ -150,6 +154,12 @@ export function AssistantMessage({ message, streaming, isLast, highlighted, onCi
     <article className="group flex gap-3 animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none sm:gap-4">
       <BrandMark className="mt-0.5" />
       <div className="min-w-0 flex-1">
+        {message.leaderDetails && (
+          <p className="mb-1.5 flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Compass className="size-3.5" aria-hidden="true" />
+            Leader assistant · Harness {message.leaderDetails.harnessVersion}
+          </p>
+        )}
         {message.followUp && done && (
           <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
@@ -158,7 +168,7 @@ export function AssistantMessage({ message, streaming, isLast, highlighted, onCi
         )}
         <Prose text={message.text.slice(0, message.shown)} sources={message.sources} onCite={onCite} caret={streaming} />
 
-        {done && message.sources && message.sources.length > 0 && (
+        {done && onCite && message.sources && message.sources.length > 0 && (
           <ol className="mt-4 flex flex-wrap gap-1.5" aria-label="Sources">
             {message.sources.map((s) => (
               <li key={s.id}>
@@ -177,6 +187,45 @@ export function AssistantMessage({ message, streaming, isLast, highlighted, onCi
               </li>
             ))}
           </ol>
+        )}
+
+        {done && message.leaderDetails && (
+          <div className="mt-5 space-y-4 rounded-xl border border-border bg-background p-4 text-sm">
+            <div>
+              <h3 className="font-semibold">Sources</h3>
+              {message.sources?.length ? (
+                <ol className="mt-2 space-y-1">
+                  {message.sources.map((source) => (
+                    <li key={source.id}>
+                      <span className="font-mono text-xs text-primary">[{source.id}]</span>{" "}
+                      {source.title}{" "}
+                      <span className="text-muted-foreground">
+                        · {[source.label, source.author, source.date ? formatDate(source.date) : null].filter(Boolean).join(" · ")}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              ) : <p className="mt-1 text-muted-foreground">No source was cited.</p>}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <h3 className="font-semibold">Missing data</h3>
+                {message.leaderDetails.missingData.length ? (
+                  <ul className="mt-2 list-disc space-y-1 pl-5">
+                    {message.leaderDetails.missingData.map((item, index) => <li key={index}>{item}</li>)}
+                  </ul>
+                ) : <p className="mt-1 text-muted-foreground">No missing data was flagged.</p>}
+              </div>
+              <div>
+                <h3 className="font-semibold">Suggested actions</h3>
+                {message.leaderDetails.actions.length ? (
+                  <ol className="mt-2 list-decimal space-y-1 pl-5">
+                    {message.leaderDetails.actions.map((item, index) => <li key={index}>{item}</li>)}
+                  </ol>
+                ) : <p className="mt-1 text-muted-foreground">No action was suggested.</p>}
+              </div>
+            </div>
+          </div>
         )}
 
         {done && cardTitle && onOpenCard && (

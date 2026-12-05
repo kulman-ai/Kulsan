@@ -109,15 +109,6 @@ export const dashboardPages: SearchElement[] = [
     requiresAuth: true
   },
   {
-    name: "Leader assistant",
-    path: "/dashboard/leader",
-    category: "Navigation",
-    section: "dashboard",
-    keywords: ["leader", "diagnosis", "growth", "strategy", "missing data", "actions", "kulsan"],
-    description: "Sourced diagnosis with missing data and actions",
-    requiresAuth: true
-  },
-  {
     name: "Document",
     path: "/dashboard/documents",
     category: "Documents",

@@ -1,11 +1,15 @@
 import type { LucideIcon } from "lucide-react"
-import type { OdooCardRow, OdooCardTotal, RuleSnapshot } from "@/lib/kulsan/types"
+import type { LeaderAnswer, OdooCardRow, OdooCardTotal, RuleSnapshot } from "@/lib/kulsan/types"
+
+export type LeaderDetails = Pick<LeaderAnswer, "missingData" | "actions" | "harnessVersion">
 
 export interface Source {
   id: number
   title: string
   author: string
   kind: "knowledge" | "rule" | "file" | "odoo"
+  date?: string | null
+  label?: string
 }
 
 export interface Attachment {
@@ -32,6 +36,7 @@ export interface Message {
   shown: number
   sources?: Source[]
   followUp?: boolean
+  leaderDetails?: LeaderDetails
   attachments?: Attachment[]
   skill?: Skill["id"]
   /** Card this answer created or completed, so the chat can point to it. */
