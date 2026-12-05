@@ -1,3 +1,4 @@
+import { expandOdooAddress } from "./odoo-address"
 import { lookup as dnsLookup } from "node:dns"
 import { lookup } from "node:dns/promises"
 import { request as httpsRequest } from "node:https"
@@ -139,9 +140,9 @@ const safeLookup: LookupFunction = (hostname, options, callback) => {
 export async function normalizeOdooUrl(raw: string): Promise<string> {
   let url: URL
   try {
-    url = new URL(raw.trim())
+    url = new URL(expandOdooAddress(raw))
   } catch {
-    throw new OdooError("Enter the full address of your Odoo, for example https://mycompany.odoo.com")
+    throw new OdooError("Enter the address of your Odoo, for example mycompany.odoo.com")
   }
   if (url.protocol !== "https:") throw new OdooError("The Odoo address must start with https://")
   if (url.username || url.password) throw new OdooError("Remove the login from the Odoo address")
