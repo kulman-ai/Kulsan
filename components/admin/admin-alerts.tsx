@@ -6,9 +6,12 @@ import { AlertCircle, AlertTriangle, Info } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { useEffect, useState } from "react"
+import { usePathname } from "next/navigation"
 
 export function AdminAlerts() {
   const [alerts, setAlerts] = useState<AdminAlert[]>([])
+  // Setup warnings belong to the admin area, not to the user-facing dashboard.
+  const inAdmin = usePathname()?.startsWith("/admin") ?? false
 
   const fetchAlerts = async () => {
     try {
@@ -30,7 +33,7 @@ export function AdminAlerts() {
     }
   }, [])
 
-  if (alerts.length === 0) return null
+  if (!inAdmin || alerts.length === 0) return null
 
   return (
     <div className="space-y-4 mb-6">
