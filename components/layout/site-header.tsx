@@ -25,6 +25,24 @@ interface SiteHeaderProps {
   alternatePaths?: Record<string, string> | null
 }
 
+const inlineSvgPrefix = "data:image/svg+xml;base64,"
+
+function resolveHeaderLogo(src: string, siteName: string) {
+  if (siteName.toUpperCase() !== "KULSAN" || !src.startsWith(inlineSvgPrefix)) return src
+
+  try {
+    // The old KULSAN SVG wraps an opaque JPEG mislabeled as a PNG.
+    const svg = atob(src.slice(inlineSvgPrefix.length))
+    if (svg.includes('href="data:image/png;base64,/9j/')) {
+      return "/images/kulsan-header-symbol.png"
+    }
+  } catch {
+    // Preserve the configured source when it cannot be decoded.
+  }
+
+  return src
+}
+
 export function SiteHeader({ user, headerConfig, alternatePaths }: SiteHeaderProps) {
   const platformConfig = usePlatformConfig()
   const { siteName, siteNameStyle, siteNameHtml, logo, logoDisplayMode, socialLinks: platformSocialLinks } = platformConfig
@@ -48,7 +66,7 @@ export function SiteHeader({ user, headerConfig, alternatePaths }: SiteHeaderPro
   const ctaLabel = headerConfig?.ctaLabel ? interpolateTemplateString(headerConfig.ctaLabel, variables) : undefined
 
   // Logo : surcharge du Header si fournie, sinon logo du site, sinon défaut.
-  const logoSrc = headerConfig?.logoUrl || logo || "/images/logo_neolux.jpg"
+  const logoSrc = resolveHeaderLogo(headerConfig?.logoUrl || logo || "/images/logo_neolux.jpg", siteName)
 
   // Marque : brandDisplay du Header prime ; "inherit" (ou absent) retombe sur
   // le logoDisplayMode du tenant = comportement historique exact.
@@ -75,7 +93,7 @@ export function SiteHeader({ user, headerConfig, alternatePaths }: SiteHeaderPro
         <div className="flex items-center gap-2">
           <Link href={`/${locale}`} className="flex items-center gap-2">
             {showLogo && (
-              <Image src={logoSrc} alt={siteName} width={32} height={32} className="rounded" />
+              <Image src={logoSrc} alt={siteName} width={32} height={32} className="object-contain" />
             )}
             {showSiteName && (
               <SiteNameText siteName={siteName} siteNameStyle={siteNameStyle} siteNameHtml={siteNameHtml} className="font-bold text-lg" />
