@@ -22,6 +22,7 @@ import {
   Layers,
   LayoutGrid,
   Plug,
+  FolderOpen,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -230,7 +231,11 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
     window.location.href = "/auth/login"
   }
 
-  const serviceItems: NavItem[] = [catalogueItem, connectorsItem]
+  const serviceItems: NavItem[] = [
+    catalogueItem,
+    { name: "Documents", href: "/dashboard/documents", icon: FolderOpen },
+    connectorsItem,
+  ]
 
   return (
     <TooltipProvider delayDuration={0}>

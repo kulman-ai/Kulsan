@@ -15,6 +15,7 @@ export interface OAuthConfig {
   baseUrl: string;
   isActive: boolean;
   provider: OAuthProvider;
+  tenant?: string;
 }
 
 /**

@@ -82,6 +82,15 @@ export const dashboardPages: SearchElement[] = [
     requiresAuth: true
   },
   {
+    name: "Documents",
+    path: "/dashboard/documents",
+    category: "Documents",
+    section: "dashboard",
+    keywords: ["documents", "files", "microsoft", "onedrive", "sharepoint"],
+    description: "Browse Microsoft OneDrive and SharePoint documents",
+    requiresAuth: true
+  },
+  {
     name: "My Profile",
     path: "/dashboard/profile",
     category: "Account",
