@@ -1,4 +1,4 @@
-import type { AskHistoryMessage, AskResponse, KnownItem } from "@/lib/kulsan/types"
+import type { AskHistoryMessage, AskMode, AskResponse, AskSource, KnownItem, LeaderAnswer } from "@/lib/kulsan/types"
 import type { Reply } from "./mock-brain"
 import type { CompanyCard, DraftCard, FeedDraft, Skill, Source } from "./types"
 
@@ -20,6 +20,18 @@ export type AskResult =
 
 const CALM_ERROR = "I could not reach My Kulsan just now. Your message is safe: try again in a moment."
 
+function toSource(source: AskSource): Source {
+  const kind = source.kind === "rule" ? "rule" : source.kind === "odoo" ? "odoo" : "knowledge"
+  return {
+    id: source.n,
+    title: source.title,
+    author: source.author,
+    kind,
+    date: source.date,
+    label: kind === "odoo" ? "Odoo" : kindLabel(source.kind),
+  }
+}
+
 function toCompanyCard(item: KnownItem): CompanyCard {
   return {
     id: item.id,
@@ -32,7 +44,7 @@ function toCompanyCard(item: KnownItem): CompanyCard {
 }
 
 function toReply(res: AskResponse): Reply {
-  const sources: Source[] = res.sources.map((s) => ({ id: s.n, title: s.title, author: s.author, kind: s.kind === "rule" ? "rule" : s.kind === "odoo" ? "odoo" : "knowledge" }))
+  const sources = res.sources.map(toSource)
   const feed: FeedDraft[] = []
   let newCard: Reply["newCard"]
   let newCardId: string | undefined
@@ -60,7 +72,11 @@ function toReply(res: AskResponse): Reply {
   return { text: res.message, sources: sources.length ? sources : undefined, feed, newCard, newCardId }
 }
 
-export async function askKulsan(input: { message: string; history: AskHistoryMessage[]; attachments: string[]; skill?: Skill["id"] }): Promise<AskResult> {
+function toLeaderReply({ message, sources, harnessVersion, missingData, actions }: LeaderAnswer): Reply {
+  return { text: message, sources: sources.map(toSource), leaderDetails: { harnessVersion, missingData, actions } }
+}
+
+export async function askKulsan(input: { message: string; history: AskHistoryMessage[]; attachments: string[]; skill?: Skill["id"]; mode?: AskMode }): Promise<AskResult> {
   let res: Response
   try {
     res = await fetch("/api/kulsan/ask", {
@@ -72,9 +88,15 @@ export async function askKulsan(input: { message: string; history: AskHistoryMes
     return { kind: "error", message: CALM_ERROR }
   }
   const data = await res.json().catch(() => null)
-  if (res.ok && data) return { kind: "ok", reply: toReply(data as AskResponse) }
+  if (res.ok && data) {
+    return { kind: "ok", reply: input.mode === "leader" ? toLeaderReply(data as LeaderAnswer) : toReply(data as AskResponse) }
+  }
   // RM10: the local demo brain only steps in when no AI is wired here.
-  if (res.status === 503 && (data?.code === "not_configured" || data?.code === "offline")) return { kind: "demo" }
+  if (res.status === 503 && (data?.code === "not_configured" || data?.code === "offline")) {
+    return input.mode === "leader"
+      ? { kind: "error", message: "The Leader assistant is unavailable on this environment." }
+      : { kind: "demo" }
+  }
   if (res.status === 401) return { kind: "error", message: "Your session has expired. Sign in again to keep chatting." }
   return { kind: "error", message: typeof data?.error === "string" ? data.error : CALM_ERROR }
 }

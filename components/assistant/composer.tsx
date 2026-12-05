@@ -9,7 +9,7 @@ import type { Attachment, Skill } from "./types"
 
 export const ACCEPTED_FILES = "image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.pptx"
 
-export function Composer({ value, onChange, onSend, onStop, pending, streaming, attachments, onAddFiles, onRemoveAttachment, skill, onSkill, autoFocus, focusToken, placeholder }: {
+export function Composer({ value, onChange, onSend, onStop, pending, streaming, attachments, onAddFiles, onRemoveAttachment, skill, onSkill, autoFocus, focusToken, placeholder, textOnly = false }: {
   value: string
   onChange: (v: string) => void
   onSend: () => void
@@ -25,14 +25,15 @@ export function Composer({ value, onChange, onSend, onStop, pending, streaming, 
   /** Changing this number moves focus to the textarea (used by the suggestion chips). */
   focusToken?: number
   placeholder?: string
+  textOnly?: boolean
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuIndex, setMenuIndex] = useState(0)
 
-  const slashQuery = value.startsWith("/") && !value.includes(" ") ? value.slice(1).toLowerCase() : null
-  const showMenu = menuOpen || slashQuery !== null
+  const slashQuery = !textOnly && value.startsWith("/") && !value.includes(" ") ? value.slice(1).toLowerCase() : null
+  const showMenu = !textOnly && (menuOpen || slashQuery !== null)
   const options = slashQuery ? SKILLS.filter((s) => s.name.toLowerCase().includes(slashQuery)) : SKILLS
   const canSend = (value.trim().length > 0 || attachments.length > 0) && !pending && slashQuery === null
 
@@ -77,6 +78,7 @@ export function Composer({ value, onChange, onSend, onStop, pending, streaming, 
   }
 
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (textOnly) return
     const files = Array.from(e.clipboardData.files)
     if (files.length > 0) {
       e.preventDefault()
@@ -168,14 +170,15 @@ export function Composer({ value, onChange, onSend, onStop, pending, streaming, 
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           rows={1}
+          maxLength={textOnly ? 2000 : undefined}
           autoFocus={autoFocus}
           placeholder={skill?.placeholder ?? placeholder ?? "Explain how you work, ask a question, or type / for skills"}
-          aria-label="Message My Kulsan"
+          aria-label={textOnly ? "Message Leader assistant" : "Message My Kulsan"}
           className="block max-h-[200px] min-h-14 w-full resize-none overflow-y-auto bg-transparent px-4 pt-3.5 text-[15px] leading-6 outline-none placeholder:text-muted-foreground"
         />
 
         <div className="flex items-center justify-between gap-2 px-2 pb-2">
-          <div className="flex items-center gap-1">
+          {!textOnly ? <div className="flex items-center gap-1">
             <input
               ref={fileRef}
               type="file"
@@ -211,7 +214,7 @@ export function Composer({ value, onChange, onSend, onStop, pending, streaming, 
               <Wand2 className="h-4 w-4" />
               <span className="hidden sm:inline">Skills</span>
             </Button>
-          </div>
+          </div> : <div />}
           {streaming ? (
             <Button type="button" size="icon" className="h-8 w-8 rounded-lg" onClick={onStop} aria-label="Stop the answer" title="Stop">
               <Square className="h-3 w-3 fill-current" />
