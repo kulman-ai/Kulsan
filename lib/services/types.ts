@@ -15,7 +15,7 @@
 export type ServiceName =
   | 'stripe' | 'paypal' | 'scaleway' | 'resend' | 'aws' | 'lago'
   | 'github' | 'github_api' | 'google' | 'facebook' | 'microsoft'
-  | 'google-drive' | 'dropbox' | 'microsoft-sharepoint';
+  | 'google-drive' | 'dropbox' | 'microsoft-sharepoint' | 'notion';
 
 // Service types categorization
 export type ServiceType = 'payment' | 'email' | 'storage' | 'compute' | 'other';
@@ -121,7 +121,7 @@ export interface LagoConfig extends BaseServiceConfig {
 // document storage connectors alike) -- clientId/clientSecret is the whole
 // story for all of them except Microsoft, which additionally needs a tenant.
 export interface OAuthServiceConfig extends BaseServiceConfig {
-  serviceName: 'github' | 'google' | 'facebook' | 'microsoft' | 'google-drive' | 'dropbox' | 'microsoft-sharepoint';
+  serviceName: 'github' | 'google' | 'facebook' | 'microsoft' | 'google-drive' | 'dropbox' | 'microsoft-sharepoint' | 'notion';
   serviceType: 'other';
   config: {
     clientId: string;

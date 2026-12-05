@@ -1,4 +1,3 @@
-import { dropboxOAuthProvider } from "@/lib/oauth/providers/dropbox"
 import { googleDriveOAuthProvider } from "@/lib/oauth/providers/google-drive"
 import { microsoftSharepointOAuthProvider } from "@/lib/oauth/providers/microsoft-sharepoint"
 import type { OAuthConfig } from "@/lib/oauth/types"
@@ -7,15 +6,8 @@ import type { DocumentProvider, LinkedDocument } from "./document-library-types"
 
 export const storageProviders = {
   "google-drive": googleDriveOAuthProvider,
-  dropbox: dropboxOAuthProvider,
   "microsoft-sharepoint": microsoftSharepointOAuthProvider,
 } as const
-
-export type StorageProvider = keyof typeof storageProviders
-
-export function isStorageProvider(value: string): value is StorageProvider {
-  return Object.hasOwn(storageProviders, value)
-}
 
 export function storageOrigin(request: NextRequest): string {
   // Next standalone can build its request URL with Docker's hostname and port.
@@ -30,7 +22,7 @@ export function storageOrigin(request: NextRequest): string {
   return request.nextUrl.origin
 }
 
-export async function getStorageConfig(provider: StorageProvider, requestUrl: string) {
+export async function getStorageConfig(provider: DocumentProvider, requestUrl: string) {
   const config = await storageProviders[provider].getConfiguration("production", requestUrl)
   if (!config?.isActive) return null
   try {

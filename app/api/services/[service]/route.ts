@@ -76,7 +76,7 @@ export async function POST(
     const validServices = [
       'stripe', 'paypal', 'scaleway', 'resend', 'aws', 'lago',
       'github', 'google', 'facebook', 'microsoft',
-      'google-drive', 'dropbox', 'microsoft-sharepoint',
+      'google-drive', 'dropbox', 'microsoft-sharepoint', 'notion',
     ];
     if (!validServices.includes(service)) {
       return NextResponse.json(

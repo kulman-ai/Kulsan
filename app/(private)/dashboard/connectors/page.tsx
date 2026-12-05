@@ -1,14 +1,16 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ReactNode } from "react"
-import { BarChart3, CheckCircle2, Circle, Plug, Search } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { BarChart3, CheckCircle2, Circle, Loader2, Plug, Search, Unplug } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { usePageTitle } from "@/hooks/use-page-title"
 import { notify } from "@/lib/notify"
+import { useConfirm } from "@/hooks/use-confirm"
 
 // ─── Brand logos (inline SVG, no external request) ───────────────────────────
 
@@ -69,7 +71,7 @@ function DropboxLogo() {
   )
 }
 
-// ─── Data (static for now: no backend yet) ───────────────────────────────────
+// ─── Data ─────────────────────────────────────────────────────────────────────
 
 type ConnectorScope = "group" | "personal"
 
@@ -146,13 +148,45 @@ const SECTIONS: { scope: ConnectorScope; title: string; description: string }[] 
   },
 ]
 
+interface ConnectionInfo {
+  provider: string
+  connectedAt: string
+  label: string | null
+}
+
+interface ConnectorsResponse {
+  connections: ConnectionInfo[]
+  configured: Record<string, boolean>
+}
+
+// Only Notion has a working OAuth backend; the other cards still show "coming soon".
+const LIVE_CONNECTORS = new Set(["notion"])
+
+const ERROR_MESSAGES: Record<string, string> = {
+  access_denied: "You cancelled the authorization.",
+  invalid_state: "The connection link expired. Please try again.",
+  session_mismatch: "Your session changed during the connection. Please try again.",
+  not_configured: "This connector is not configured yet.",
+  token_exchange_failed: "The provider refused the connection. Please try again.",
+}
+
+async function fetchConnectors(): Promise<ConnectorsResponse> {
+  const res = await fetch("/api/connectors", { cache: "no-store" })
+  if (!res.ok) throw new Error(String(res.status))
+  return res.json()
+}
+
 // ─── Components ───────────────────────────────────────────────────────────────
 
-function ConnectorCard({ connector, connected, onConnect }: {
+function ConnectorCard({ connector, connection, busy, onConnect, onDisconnect }: {
   connector: Connector
-  connected: boolean
+  connection: ConnectionInfo | undefined
+  busy: boolean
   onConnect: (connector: Connector) => void
+  onDisconnect: (connector: Connector) => void
 }) {
+  const connected = Boolean(connection)
+  const canDisconnect = connected && LIVE_CONNECTORS.has(connector.id)
   return (
     <Card className="py-0">
       <CardContent className="flex flex-1 flex-col gap-4 p-5">
@@ -161,7 +195,12 @@ function ConnectorCard({ connector, connected, onConnect }: {
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border bg-background">
               {connector.logo}
             </div>
-            <span className="font-semibold">{connector.name}</span>
+            <div className="flex flex-col">
+              <span className="font-semibold">{connector.name}</span>
+              {connection?.label && (
+                <span className="text-xs text-muted-foreground">{connection.label}</span>
+              )}
+            </div>
           </div>
           {connected ? (
             <Badge className="gap-1 bg-green-100 text-green-800 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-300">
@@ -176,10 +215,17 @@ function ConnectorCard({ connector, connected, onConnect }: {
           )}
         </div>
         <p className="flex-1 text-sm leading-relaxed text-muted-foreground">{connector.description}</p>
-        <Button variant="outline" className="w-full" onClick={() => onConnect(connector)}>
-          <Plug className="mr-2 h-4 w-4" />
-          {connected ? "Manage" : "Connect"}
-        </Button>
+        {canDisconnect ? (
+          <Button variant="outline" className="w-full" disabled={busy} onClick={() => onDisconnect(connector)}>
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Unplug className="mr-2 h-4 w-4" />}
+            Disconnect
+          </Button>
+        ) : (
+          <Button variant="outline" className="w-full" disabled={busy} onClick={() => onConnect(connector)}>
+            <Plug className="mr-2 h-4 w-4" />
+            {connected ? "Manage" : "Connect"}
+          </Button>
+        )}
       </CardContent>
     </Card>
   )
@@ -189,9 +235,46 @@ function ConnectorCard({ connector, connected, onConnect }: {
 
 export default function ConnectorsPage() {
   usePageTitle("Connectors")
+  const router = useRouter()
+  const confirm = useConfirm()
   const [query, setQuery] = useState("")
-  // Front-only: nothing is connected until the OAuth backend is wired.
-  const [connectedIds] = useState<Set<string>>(new Set())
+  const [data, setData] = useState<ConnectorsResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  const load = useCallback(
+    () =>
+      fetchConnectors()
+        .then(setData)
+        .catch(() => notify.error("Could not load your connectors."))
+        .finally(() => setLoading(false)),
+    [],
+  )
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  // OAuth callback result arrives in the query string once, then is cleaned from the URL.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const connected = params.get("connected")
+    const error = params.get("error")
+    if (!connected && !error) return
+    const name = CONNECTORS.find((c) => c.id === (connected ?? params.get("provider")))?.name ?? "The connector"
+    if (connected) {
+      notify.success(`${name} connected.`)
+    } else if (error) {
+      notify.error(`${name} connection failed.`, { description: ERROR_MESSAGES[error] ?? "Please try again." })
+    }
+    router.replace("/dashboard/connectors")
+  }, [router])
+
+  const connectionsById = useMemo(() => {
+    const map = new Map<string, ConnectionInfo>()
+    for (const c of data?.connections ?? []) map.set(c.provider, c)
+    return map
+  }, [data])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -202,10 +285,43 @@ export default function ConnectorsPage() {
   }, [query])
 
   const handleConnect = (connector: Connector) => {
-    notify.info(`${connector.name} connection is coming soon.`)
+    if (!LIVE_CONNECTORS.has(connector.id)) {
+      notify.info(`${connector.name} connection is coming soon.`)
+      return
+    }
+    if (!data?.configured[connector.id]) {
+      notify.warning(`${connector.name} is not configured yet. An admin must add it in API Management.`)
+      return
+    }
+    setBusyId(connector.id)
+    // Full navigation on purpose: the API route answers with a redirect to Notion.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = `/api/documents-storage/connect/${connector.id}`
   }
 
-  const connectedCount = connectedIds.size
+  const handleDisconnect = async (connector: Connector) => {
+    const ok = await confirm({
+      title: `Disconnect ${connector.name}?`,
+      description: "Your agents will no longer be able to read this source. You can reconnect at any time.",
+      confirmLabel: "Disconnect",
+      cancelLabel: "Cancel",
+      destructive: true,
+    })
+    if (!ok) return
+    setBusyId(connector.id)
+    try {
+      const res = await fetch(`/api/connectors/${connector.id}`, { method: "DELETE" })
+      if (!res.ok && res.status !== 404) throw new Error(String(res.status))
+      notify.success(`${connector.name} disconnected.`)
+      await load()
+    } catch {
+      notify.error(`Could not disconnect ${connector.name}.`)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const connectedCount = CONNECTORS.filter((c) => connectionsById.has(c.id)).length
 
   return (
     <div className="space-y-6">
@@ -223,10 +339,19 @@ export default function ConnectorsPage() {
       {/* Summary */}
       <Card className="py-0">
         <CardContent className="flex items-center gap-3 p-4">
-          <CheckCircle2 className="h-5 w-5 text-muted-foreground" />
-          <span className="font-semibold">
-            {connectedCount} {connectedCount === 1 ? "source" : "sources"} connected
-          </span>
+          {loading ? (
+            <>
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              <span className="font-semibold">Loading connectors...</span>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="h-5 w-5 text-muted-foreground" />
+              <span className="font-semibold">
+                {connectedCount} {connectedCount === 1 ? "source" : "sources"} connected
+              </span>
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -257,8 +382,10 @@ export default function ConnectorsPage() {
                 <ConnectorCard
                   key={connector.id}
                   connector={connector}
-                  connected={connectedIds.has(connector.id)}
+                  connection={connectionsById.get(connector.id)}
+                  busy={loading || busyId === connector.id}
                   onConnect={handleConnect}
+                  onDisconnect={handleDisconnect}
                 />
               ))}
             </div>

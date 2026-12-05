@@ -7,7 +7,6 @@ import type { OAuthTokenResponse, OAuthUserInfo } from "@/lib/oauth/types"
 import { documentProviders, isDocumentProvider } from "./document-library-types"
 import type { DocumentLibrary, DocumentProvider, LinkedDocument } from "./document-library-types"
 import { getStorageConfig, LibraryError, listStorageDocuments, refreshStorageToken } from "./document-sources"
-import type { StorageProvider } from "./document-sources"
 
 const providers = Object.keys(documentProviders) as DocumentProvider[]
 
@@ -30,7 +29,7 @@ function ownedConnection(userId: string, id: string) {
   )
 }
 
-export async function saveStorageAccount(userId: string, provider: StorageProvider, info: OAuthUserInfo, tokens: OAuthTokenResponse) {
+export async function saveStorageAccount(userId: string, provider: DocumentProvider, info: OAuthUserInfo, tokens: OAuthTokenResponse) {
   const identity = and(
     eq(oauthConnections.userId, userId),
     eq(oauthConnections.provider, provider),
