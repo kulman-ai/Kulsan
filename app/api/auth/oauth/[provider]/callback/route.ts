@@ -1,18 +1,16 @@
 /**
  * GET /api/auth/oauth/[provider]/callback (2026-08-30)
  *
- * Callback for the 3 document storage connectors (google-drive, dropbox,
- * microsoft-sharepoint) -- NOT the login providers, which each keep their own static route
+ * Callback for storage connectors, separate from the login providers, which each keep their own static route
  * (app/api/auth/oauth/google/callback, etc.) and their own session-creating logic. This route
  * only ever links an ALREADY authenticated user to their cloud storage; it never creates a
  * session or an account. Coexists with the static login folders -- Next.js matches the static
- * segment first, this dynamic one only ever sees the 3 storage provider values.
+ * segment first.
  *
  * Tokens are stored in `oauth_connections` (existing table, already shaped for
  * provider/providerUserId/accessToken/refreshToken/scope/metadata) -- reused as-is rather than
  * adding a new table, `provider` already being a plain text column with no enum constraint.
- * NOT encrypted at rest today (same as how this table already stored login tokens before this
- * change) -- flagged as a follow-up, not solved in this pass. Exception: Notion tokens are encrypted.
+ * The Document library handles Microsoft and Google accounts separately.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -20,16 +18,14 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { db } from "@/db";
 import { oauthConnections } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
-import { googleDriveOAuthProvider } from "@/lib/oauth/providers/google-drive";
 import { dropboxOAuthProvider } from "@/lib/oauth/providers/dropbox";
-import { microsoftSharepointOAuthProvider } from "@/lib/oauth/providers/microsoft-sharepoint";
 import { notionOAuthProvider } from "@/lib/oauth/providers/notion";
 import { encrypt } from "@/lib/email/utils/encryption";
+import { isDocumentProvider } from "@/lib/storage/document-library-types";
+import { finishDocumentConnection } from "@/lib/storage/document-oauth";
 
 const PROVIDERS = {
-  "google-drive": googleDriveOAuthProvider,
   "dropbox": dropboxOAuthProvider,
-  "microsoft-sharepoint": microsoftSharepointOAuthProvider,
   "notion": notionOAuthProvider,
 } as const;
 
@@ -37,7 +33,8 @@ const REDIRECT_AFTER = "/dashboard/connectors";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
   const { provider } = await params;
-  const impl = PROVIDERS[provider as keyof typeof PROVIDERS];
+  if (isDocumentProvider(provider)) return finishDocumentConnection(request, provider);
+  const impl = Object.hasOwn(PROVIDERS, provider) ? PROVIDERS[provider as keyof typeof PROVIDERS] : undefined;
   if (!impl) {
     return NextResponse.json({ error: `Unknown storage provider: ${provider}` }, { status: 404 });
   }
