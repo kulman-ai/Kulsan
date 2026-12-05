@@ -91,6 +91,33 @@ export const dashboardPages: SearchElement[] = [
     requiresAuth: true
   },
   {
+    name: "Company rules",
+    path: "/dashboard/rules",
+    category: "Navigation",
+    section: "dashboard",
+    keywords: ["rules", "harness", "margin", "approval", "threshold", "version", "kulsan"],
+    description: "Propose, approve and version business rules",
+    requiresAuth: true
+  },
+  {
+    name: "Quote check",
+    path: "/dashboard/quotes",
+    category: "Navigation",
+    section: "dashboard",
+    keywords: ["quote", "quotes", "margin", "check", "verdict", "cost", "kulsan"],
+    description: "Check quote margins against the active rule",
+    requiresAuth: true
+  },
+  {
+    name: "Leader assistant",
+    path: "/dashboard/leader",
+    category: "Navigation",
+    section: "dashboard",
+    keywords: ["leader", "diagnosis", "growth", "strategy", "missing data", "actions", "kulsan"],
+    description: "Sourced diagnosis with missing data and actions",
+    requiresAuth: true
+  },
+  {
     name: "Document",
     path: "/dashboard/documents",
     category: "Documents",

@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import type { OdooCardRow, OdooCardTotal } from "@/lib/kulsan/types"
+import type { OdooCardRow, OdooCardTotal, RuleSnapshot } from "@/lib/kulsan/types"
 
 export interface Source {
   id: number
@@ -84,7 +84,7 @@ interface FeedBase {
 
 export type FeedDraft =
   | { type: "known"; key: string; card: CompanyCard }
-  | { type: "rule"; key: string }
+  | { type: "rule"; key: string; rule?: RuleSnapshot }
   | { type: "quote"; key: string; amount: number; cost: number; margin: number; threshold: number; admissible: boolean }
   | { type: "contradiction"; key: string; topic: string; sides: [CompanyCard, CompanyCard]; flagged?: boolean }
   | { type: "handover"; key: string; tool: string; backup?: string }

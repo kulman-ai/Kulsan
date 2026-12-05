@@ -24,6 +24,9 @@ import {
   Sparkles,
   FolderOpen,
   Library,
+  Scale,
+  Calculator,
+  Compass,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -234,6 +237,9 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
   const serviceItems: NavItem[] = [
     assistantItem,
     { name: "Company memory", href: "/dashboard/memory", icon: Library },
+    { name: "Company rules", href: "/dashboard/rules", icon: Scale },
+    { name: "Quote check", href: "/dashboard/quotes", icon: Calculator },
+    { name: "Leader assistant", href: "/dashboard/leader", icon: Compass },
     { name: "Document", href: "/dashboard/documents", icon: FolderOpen },
     connectorsItem,
   ]

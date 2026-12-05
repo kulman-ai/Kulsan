@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowUpRight, BookOpen, Calculator, Check, ChevronDown, 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ACTIVE_RULE, COLLEAGUES } from "./mock-brain"
+import type { RuleSnapshot } from "@/lib/kulsan/types"
 import type { CardField, CompanyCard, DraftCard, FeedItem } from "./types"
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" })
@@ -21,6 +22,26 @@ function useReveal(active: boolean, flash: boolean) {
     ref.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" })
   }, [active, flash])
   return ref
+}
+
+function RuleBody({ rule }: { rule: RuleSnapshot }) {
+  return (
+    <>
+      <p className="mt-2.5 text-[15px] font-semibold leading-snug">
+        {rule.label} {rule.value} % <span className="font-mono text-xs font-medium text-muted-foreground">· v{rule.version}</span>
+      </p>
+      {rule.approvedAt && (
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          Approved{rule.approvedBy ? ` by ${rule.approvedBy}` : ""} on <time dateTime={rule.approvedAt}>{formatDate(rule.approvedAt)}</time>.
+        </p>
+      )}
+      {rule.previous && (
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+          Previously {rule.previous.value} % (v{rule.previous.version}).
+        </p>
+      )}
+    </>
+  )
 }
 
 function StatusPill({ card }: { card: DraftCard }) {
@@ -294,19 +315,7 @@ function FeedCard({ item, active, flash, onUpdate }: {
         </>
       )}
 
-      {item.type === "rule" && (
-        <>
-          <p className="mt-2.5 text-[15px] font-semibold leading-snug">
-            {ACTIVE_RULE.label} {ACTIVE_RULE.value} % <span className="font-mono text-xs font-medium text-muted-foreground">· v{ACTIVE_RULE.version}</span>
-          </p>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Approved by {ACTIVE_RULE.approvedBy} on <time dateTime={ACTIVE_RULE.approvedAt}>{formatDate(ACTIVE_RULE.approvedAt)}</time>.
-          </p>
-          <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-            Previously {ACTIVE_RULE.previous.value} % (v{ACTIVE_RULE.previous.version}).
-          </p>
-        </>
-      )}
+      {item.type === "rule" && <RuleBody rule={item.rule ?? ACTIVE_RULE} />}
 
       {item.type === "quote" && (
         <>
@@ -476,7 +485,7 @@ function EmptyPanel() {
       <div className="flex gap-2.5 rounded-xl bg-muted/60 px-3.5 py-3 text-xs leading-5 text-muted-foreground">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <p>
-          Active rule: <span className="font-medium text-foreground">Harness v{ACTIVE_RULE.version} · {ACTIVE_RULE.label.toLowerCase()} {ACTIVE_RULE.value} %</span>. Every answer and card follows it.
+          Rules come from <Link href="/dashboard/rules" className="font-medium text-foreground underline-offset-2 hover:underline">Company rules</Link>: only approved versions count, and every answer cites the harness version it used.
         </p>
       </div>
     </div>

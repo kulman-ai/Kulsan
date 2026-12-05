@@ -211,6 +211,13 @@
       "when": 1796506870943,
       "tag": "0029_slow_crusher_hogan",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796509147252,
+      "tag": "0030_rare_hiroim",
+      "breakpoints": true
     }
   ]
 }

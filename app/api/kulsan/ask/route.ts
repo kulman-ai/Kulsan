@@ -4,7 +4,9 @@ import { getCurrentUser } from "@/lib/auth"
 import { isOfflineDev } from "@/lib/dev/offline-mode"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { AgentError, askKulsan, llmConfig } from "@/lib/kulsan/agent"
+import { canApproveRules } from "@/lib/kulsan/harness"
 import { getKulsanContext } from "@/lib/kulsan/knowledge"
+import type { LeaderAnswer } from "@/lib/kulsan/types"
 
 const ASK_RATE_LIMIT = { max: 30, windowMs: 15 * 60 * 1000 }
 
@@ -16,6 +18,7 @@ const bodySchema = z.object({
     .default([]),
   attachments: z.array(z.string().max(255)).max(10).default([]),
   skill: z.enum(["document-tool", "share-method", "check-quote", "ask-memory"]).optional(),
+  mode: z.enum(["employee", "leader"]).default("employee"),
 })
 
 export async function POST(request: Request) {
@@ -32,6 +35,10 @@ export async function POST(request: Request) {
   try {
     const context = await getKulsanContext()
     if (!context.ok) return NextResponse.json({ code: context.code, error: context.error }, { status: context.status })
+    // Leader mode uses the same gate as rule approval (canApproveRules).
+    if (parsed.data.mode === "leader" && !(await canApproveRules(context.ctx))) {
+      return NextResponse.json({ code: "forbidden", error: "The leader assistant is reserved to authorized approvers." }, { status: 403 })
+    }
 
     const limit = await checkRateLimit(`kulsan-ask:user:${context.ctx.userId}`, ASK_RATE_LIMIT)
     if (!limit.allowed) {
@@ -42,6 +49,10 @@ export async function POST(request: Request) {
     }
 
     const answer = await askKulsan(context.ctx, parsed.data)
+    if (parsed.data.mode === "leader") {
+      const leader: LeaderAnswer = { message: answer.message, sources: answer.sources, missingData: answer.missingData ?? [], actions: answer.actions ?? [], harnessVersion: answer.harnessVersion }
+      return NextResponse.json(leader)
+    }
     return NextResponse.json(answer)
   } catch (error) {
     if (error instanceof AgentError) {

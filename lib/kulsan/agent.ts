@@ -2,10 +2,12 @@
 import { z } from "zod"
 import { OdooError, searchOdoo, type OdooResource, type OdooSearchResult } from "@/lib/connectors/odoo"
 import { loadOdooSession } from "@/lib/connectors/odoo-store"
-import { KNOWLEDGE_KINDS, proposeKnowledge, retrieveKnowledge, type KulsanContext } from "./knowledge"
-import { buildSystemPrompt, KULSAN_TOOLS } from "./prompt"
-import { ACTIVE_RULE, HARNESS_VERSION, evaluateQuote } from "./rules"
-import type { AskHistoryMessage, AskPanelItem, AskResponse, AskSource, KnownItem, OdooCardRow, OdooCardTotal } from "./types"
+import { getActiveRule, getHarnessVersion, type ActiveRule } from "./harness"
+import { KNOWLEDGE_KINDS, listCompanyKnowledge, proposeKnowledge, retrieveKnowledge, type KulsanContext } from "./knowledge"
+import { buildLeaderPrompt, buildSystemPrompt, KULSAN_TOOLS, LEADER_TOOLS } from "./prompt"
+import { evaluateQuote } from "./quotes"
+import { RULE_KEYS } from "./rules"
+import type { AskHistoryMessage, AskMode, AskPanelItem, AskResponse, AskSource, KnownItem, LeaderAnswer, OdooCardRow, OdooCardTotal } from "./types"
 
 const MAX_ROUNDS = 5
 const CALL_TIMEOUT_MS = 30_000
@@ -40,7 +42,7 @@ interface ChatResponse {
   choices?: { message?: { content?: string | null; tool_calls?: ToolCall[] } }[]
 }
 
-async function chat(config: NonNullable<ReturnType<typeof llmConfig>>, messages: ChatMessage[], lastRound: boolean) {
+async function chat(config: NonNullable<ReturnType<typeof llmConfig>>, messages: ChatMessage[], lastRound: boolean, tools: readonly unknown[]) {
   let res: Response
   try {
     res = await fetch(`${config.baseUrl}/chat/completions`, {
@@ -49,10 +51,10 @@ async function chat(config: NonNullable<ReturnType<typeof llmConfig>>, messages:
       body: JSON.stringify({
         model: config.model,
         messages,
-        tools: KULSAN_TOOLS,
+        tools,
         tool_choice: lastRound ? "none" : "auto",
         temperature: 0.2,
-        max_tokens: 1200,
+        max_tokens: 1600,
       }),
       signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     })
@@ -76,7 +78,7 @@ const proposeArgs = z.object({
   onlyAuthorKnows: z.boolean().optional(),
 })
 const retrieveArgs = z.object({ query: z.string().trim().min(1).max(300) })
-const ruleArgs = z.object({ key: z.string() })
+const ruleArgs = z.object({ key: z.enum(RULE_KEYS) })
 const quoteArgs = z.object({ amountExclTax: z.coerce.number(), directCost: z.coerce.number() })
 const odooArgs = z.object({
   resource: z.enum(["customers", "quotes", "invoices", "products"]),
@@ -119,11 +121,40 @@ export interface AskInput {
   history: AskHistoryMessage[]
   attachments: string[]
   skill?: string
+  mode?: AskMode
 }
 
-export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<AskResponse> {
+const leaderShape = z.object({
+  message: z.string(),
+  missingData: z.array(z.string()).default([]),
+  actions: z.array(z.string()).default([]),
+})
+
+/** The leader prompt asks for one JSON object; any other reply is kept as plain text. */
+function parseLeader(text: string): Pick<LeaderAnswer, "message" | "missingData" | "actions"> {
+  const start = text.indexOf("{")
+  const end = text.lastIndexOf("}")
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = leaderShape.safeParse(JSON.parse(text.slice(start, end + 1)))
+      if (parsed.success) return parsed.data
+    } catch {
+      // Not JSON: fall through to plain text.
+    }
+  }
+  return { message: text, missingData: [], actions: [] }
+}
+
+export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<AskResponse & Partial<Pick<LeaderAnswer, "missingData" | "actions">>> {
   const config = llmConfig()
   if (!config) throw new AgentError(503, "The AI is not configured")
+  const leader = input.mode === "leader"
+  const harnessVersion = await getHarnessVersion(ctx)
+  let activeRule: ActiveRule | null | undefined
+  const loadRule = async () => {
+    if (activeRule === undefined) activeRule = await getActiveRule(ctx, "min_gross_margin")
+    return activeRule
+  }
 
   // Every numbered source of this answer, in citation order: retrieved items and the active rule.
   const sources: (AskSource & { item?: KnownItem })[] = []
@@ -139,12 +170,12 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
     return n
   }
 
-  const ruleSource = () => {
-    const id = `rule:${ACTIVE_RULE.key}:v${ACTIVE_RULE.version}`
+  const ruleSource = (rule: ActiveRule) => {
+    const id = `rule:${rule.key}:v${rule.version}`
     const existing = sources.find((s) => s.id === id)
     if (existing) return existing.n
     const n = sources.length + 1
-    sources.push({ n, id, title: `${ACTIVE_RULE.label} ${ACTIVE_RULE.value} %`, author: `Harness ${HARNESS_VERSION}`, kind: "rule", sourceRef: "Harness", date: ACTIVE_RULE.approvedAt })
+    sources.push({ n, id, title: `${rule.label} ${rule.value} % (rule v${rule.version})`, author: `Harness ${harnessVersion}`, kind: "rule", sourceRef: "Harness", date: rule.approvedAt })
     return n
   }
 
@@ -159,10 +190,13 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
     return { n, id }
   }
 
-  const markRuleUsed = () => {
-    if (!ruleUsed) panel.push({ type: "rule", key: ACTIVE_RULE.key, version: ACTIVE_RULE.version })
+  const markRuleUsed = (rule: ActiveRule) => {
+    if (!ruleUsed) {
+      const { label, value, version, approvedBy, approvedAt, previous } = rule
+      panel.push({ type: "rule", key: rule.key, version, rule: { label, value, version, approvedBy, approvedAt, previous } })
+    }
     ruleUsed = true
-    return ruleSource()
+    return ruleSource(rule)
   }
 
   async function runTool(name: string, rawArgs: string): Promise<unknown> {
@@ -182,6 +216,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
       }
       case "proposeCard": {
         const parsed = proposeArgs.safeParse(args)
+        if (leader) return { error: `Unknown tool ${name}.` }
         if (!parsed.success) return { error: "title, content, kind and reason are required; kind must be one of " + KNOWLEDGE_KINDS.join(", ") }
         if (proposals >= MAX_PROPOSALS) return { error: "Only 1 card can be proposed per answer." }
         proposals += 1
@@ -191,23 +226,36 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
         if (onlyAuthorKnows && kind === "tool") panel.push({ type: "handover", tool: row.title })
         return { id: row.id, status: "proposed", note: "Waiting for the user's Validate click. Nothing is shared yet." }
       }
+      case "listCompanyKnowledge": {
+        if (!leader) return { error: `Unknown tool ${name}.` }
+        const items = (await listCompanyKnowledge(ctx)).slice(0, 20)
+        if (items.length === 0) return { items: [], note: "The validated company memory is empty. Say so; do not guess." }
+        return { items: items.map((item) => ({ n: numberItem(item), title: item.title, kind: item.kind, author: item.author, team: item.team, source: item.sourceRef, validatedAt: item.validatedAt, content: item.excerpt })) }
+      }
       case "getActiveRule": {
         const parsed = ruleArgs.safeParse(args)
-        if (!parsed.success || parsed.data.key !== ACTIVE_RULE.key) return { error: `Unknown rule. Available key: ${ACTIVE_RULE.key}.` }
-        const n = markRuleUsed()
-        return { n, ...ACTIVE_RULE, harnessVersion: HARNESS_VERSION }
+        if (!parsed.success) return { error: `Unknown rule. Available key: ${RULE_KEYS.join(", ")}.` }
+        const rule = await loadRule()
+        if (!rule) return { active: false, key: parsed.data.key, harnessVersion, note: "No rule is active for this key yet. Tell the user; never assume a threshold." }
+        const n = markRuleUsed(rule)
+        const { key, label, value, unit, version, approvedBy, approvedAt, previous } = rule
+        return { n, active: true, key, label, value, unit, version, approvedBy, approvedAt, previous, harnessVersion }
       }
       case "evaluateQuote": {
         const parsed = quoteArgs.safeParse(args)
         if (!parsed.success) return { error: "amountExclTax and directCost must be numbers." }
-        const result = evaluateQuote(parsed.data.amountExclTax, parsed.data.directCost)
+        const rule = await loadRule()
+        const result = await evaluateQuote(ctx, parsed.data, rule)
         if ("error" in result) return result
-        const n = markRuleUsed()
+        if (!rule || result.verdict === "no_rule" || result.threshold === null) {
+          return { ...result, harnessVersion, note: "No margin rule is active: there is no verdict. Give the margin, say no rule is active, never assume a threshold." }
+        }
+        const n = markRuleUsed(rule)
         const key = `${result.amountExclTax}-${result.directCost}`
         if (!panel.some((p) => p.type === "quote" && `${p.amount}-${p.cost}` === key)) {
           panel.push({ type: "quote", amount: result.amountExclTax, cost: result.directCost, margin: result.margin, threshold: result.threshold, admissible: result.verdict === "admissible" })
         }
-        return { ...result, ruleSource: n, harnessVersion: HARNESS_VERSION }
+        return { ...result, ruleSource: n, harnessVersion }
       }
       case "flagContradiction": {
         const parsed = contradictionArgs.safeParse(args)
@@ -260,16 +308,18 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
   ].filter(Boolean)
 
   const messages: ChatMessage[] = [
-    { role: "system", content: buildSystemPrompt({ userName: ctx.userName, today: new Date().toISOString().slice(0, 10) }) },
+    { role: "system", content: (leader ? buildLeaderPrompt : buildSystemPrompt)({ userName: ctx.userName, today: new Date().toISOString().slice(0, 10), harnessVersion }) },
     ...history,
     { role: "user", content: [input.message || "(no text)", ...extras].join("\n\n") },
   ]
 
+  const tools = leader ? LEADER_TOOLS : KULSAN_TOOLS
+  const maxRounds = leader ? MAX_ROUNDS + 1 : MAX_ROUNDS
   let text = ""
-  for (let round = 1; round <= MAX_ROUNDS; round++) {
-    const reply = await chat(config, messages, round === MAX_ROUNDS)
+  for (let round = 1; round <= maxRounds; round++) {
+    const reply = await chat(config, messages, round === maxRounds, tools)
     const calls = reply.tool_calls ?? []
-    if (calls.length === 0 || round === MAX_ROUNDS) {
+    if (calls.length === 0 || round === maxRounds) {
       text = reply.content?.trim() ?? ""
       break
     }
@@ -286,9 +336,16 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
     }
   }
 
+  // Some models return an empty final turn after tool calls: ask once more for the written answer.
+  if (!text && messages.some((m) => m.role === "tool")) {
+    const retry = await chat(config, [...messages, { role: "user", content: "Write your final answer now, using only the tool results above. Do not call any tool." }], true, tools)
+    text = retry.content?.trim() ?? ""
+  }
   if (!text) text = "I could not put an answer together this time. Could you rephrase your question?"
 
-  const cited = new Set([...text.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])))
+  const structured = leader ? parseLeader(text) : null
+  const citable = structured ? [structured.message, ...structured.missingData, ...structured.actions].join(" ") : text
+  const cited = new Set([...citable.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])))
   const citedSources = sources.filter((s) => cited.has(s.n))
   const contradicted = new Set(panel.flatMap((p) => (p.type === "contradiction" ? p.sides.map((s) => s.id) : [])))
   for (const s of citedSources) {
@@ -296,9 +353,10 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
   }
 
   return {
-    message: text,
+    message: structured?.message ?? text,
     sources: citedSources.map(({ item: _item, ...s }) => s),
     panel,
-    harnessVersion: HARNESS_VERSION,
+    harnessVersion,
+    ...(structured && { missingData: structured.missingData, actions: structured.actions }),
   }
 }

@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uuid, boolean, primaryKey, integer, jsonb, varchar, json, pgEnum, uniqueIndex, index } from "drizzle-orm/pg-core"
+import { pgTable, text, timestamp, uuid, boolean, primaryKey, integer, jsonb, varchar, json, pgEnum, uniqueIndex, index, numeric } from "drizzle-orm/pg-core"
 import { relations, sql } from "drizzle-orm"
 
 // =============================================================================
@@ -2120,3 +2120,50 @@ export const knowledgeItems = pgTable("knowledge_items", {
 
 export type KnowledgeItem = typeof knowledgeItems.$inferSelect
 export type NewKnowledgeItem = typeof knowledgeItems.$inferInsert
+
+// =============================================================================
+// KULSAN - Versioned harness rules and quote check (lot C)
+// =============================================================================
+
+/** RM6/RM7: only an approved rule is active; approving archives the previous active version of the same key. */
+export const harnessRuleStatusEnum = pgEnum("harness_rule_status", ["pending", "active", "archived", "rejected"])
+
+export const harnessRules = pgTable("harness_rules", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").references(() => companies.id).notNull(),
+  key: text("key").notNull(), // e.g. 'min_gross_margin'
+  label: text("label").notNull(),
+  value: numeric("value", { precision: 7, scale: 2, mode: "number" }).notNull(),
+  unit: text("unit").default("%").notNull(),
+  version: integer("version"), // Set at approval: v1, v2… per (company, key), no gap for rejected proposals
+  status: harnessRuleStatusEnum("status").default("pending").notNull(),
+  justification: text("justification").notNull(),
+  sourceRef: text("source_ref"),
+  proposedBy: uuid("proposed_by").references(() => users.id).notNull(),
+  approvedBy: uuid("approved_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  approvedAt: timestamp("approved_at"),
+  archivedAt: timestamp("archived_at"),
+}, (table) => ({
+  oneActivePerKey: uniqueIndex("harness_rules_one_active_idx").on(table.companyId, table.key).where(sql`${table.status} = 'active'`),
+  companyKeyStatusIdx: index("harness_rules_company_key_status_idx").on(table.companyId, table.key, table.status),
+}))
+
+export type HarnessRule = typeof harnessRules.$inferSelect
+export type NewHarnessRule = typeof harnessRules.$inferInsert
+
+export const quotes = pgTable("quotes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").references(() => companies.id).notNull(),
+  reference: text("reference").notNull(),
+  customerName: text("customer_name").notNull(),
+  amountExclTax: numeric("amount_excl_tax", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  directCost: numeric("direct_cost", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  createdBy: uuid("created_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  companyCreatedIdx: index("quotes_company_created_idx").on(table.companyId, table.createdAt),
+}))
+
+export type Quote = typeof quotes.$inferSelect
+export type NewQuote = typeof quotes.$inferInsert
