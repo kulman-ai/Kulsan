@@ -17,7 +17,8 @@ Next.js (App Router) · Drizzle ORM sur Postgres · contenu poussé par Payload 
 | `main` | prod | https://kulman.kubinote.fr |
 
 Travaillez sur une branche issue de `preview`, PR vers `preview`, puis `preview` → `main` après validation.
-Le déploiement n'est pas automatique (Dokploy, un seul build à la fois — voir `kulman-ops`).
+Déploiement : fusionner sur `preview` (dev) ou `main` (prod) suffit. GitHub Actions (`build-and-push`) construit
+l'image `ghcr.io/kulman-ai/kulman/web:<branche>` puis demande à Dokploy de redémarrer l'app. Rien ne compile sur le serveur.
 
 ## Commandes
 
