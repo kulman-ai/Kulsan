@@ -82,6 +82,15 @@ export const dashboardPages: SearchElement[] = [
     requiresAuth: true
   },
   {
+    name: "Company memory",
+    path: "/dashboard/memory",
+    category: "Navigation",
+    section: "dashboard",
+    keywords: ["memory", "knowledge", "cards", "kulsan", "methods", "rules", "company"],
+    description: "Validated know-how shared by your colleagues",
+    requiresAuth: true
+  },
+  {
     name: "Document",
     path: "/dashboard/documents",
     category: "Documents",

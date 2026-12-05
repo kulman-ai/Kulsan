@@ -1,16 +1,10 @@
 import { BookOpen, Calculator, Search, Wrench } from "lucide-react"
+import { ACTIVE_RULE } from "@/lib/kulsan/rules"
 import type { Attachment, CompanyCard, DraftCard, FeedDraft, Skill, Source } from "./types"
 
-// Front-only stand-in for askKulsan(message): same output shape (text, sources, harness version).
+// Offline fallback for POST /api/kulsan/ask, used only when no AI is wired (RM10: shown as Demo mode).
 
-export const ACTIVE_RULE = {
-  label: "Minimum gross margin",
-  value: 35,
-  version: 2,
-  approvedBy: "Marc Dubois, head of accounting",
-  approvedAt: "2026-09-14",
-  previous: { value: 30, version: 1 },
-}
+export { ACTIVE_RULE } from "@/lib/kulsan/rules"
 
 // RM10: everything below is demo data, flagged as such in the panel.
 export const COMPANY_CARDS = {
@@ -62,6 +56,8 @@ export interface Reply {
   followUp?: boolean
   /** Proposes a new card in the panel; only the author's Validate click shares it (RM1). */
   newCard?: Omit<DraftCard, "id">
+  /** Id of newCard when it already exists in the company memory. */
+  newCardId?: string
   /** Adds details to the most recent card still to review (`drafting`). */
   completeCard?: (card: DraftCard) => DraftCard
   /** Items the panel feed surfaces next to the answer; the page drops keys it already shows. */

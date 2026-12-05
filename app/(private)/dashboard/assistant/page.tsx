@@ -12,7 +12,8 @@ import { ImpersonationBanner } from "@/components/admin/impersonation-banner"
 import { CardPanel } from "@/components/assistant/card-panel"
 import { Composer } from "@/components/assistant/composer"
 import { AssistantMessage, BrandMark, UserMessage } from "@/components/assistant/message"
-import { SKILLS, think } from "@/components/assistant/mock-brain"
+import { SKILLS, think, type Reply } from "@/components/assistant/mock-brain"
+import { askKulsan, knowledgeApi } from "@/components/assistant/api"
 import type { Attachment, CardField, DraftCard, FeedItem, Message, Skill, Source } from "@/components/assistant/types"
 
 const MAX_FILES = 10
@@ -78,6 +79,9 @@ function greetingNow() {
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
 }
 
+// Module-level so the React compiler does not treat reply handlers as render code.
+const now = () => Date.now()
+
 const sameSource = (a: Source, b: Source) => a.id === b.id && a.title === b.title && a.kind === b.kind
 
 export default function AssistantPage() {
@@ -108,6 +112,7 @@ export default function AssistantPage() {
   const [dragging, setDragging] = useState(false)
   const [atBottom, setAtBottom] = useState(true)
   const [focusToken, setFocusToken] = useState(0)
+  const [demo, setDemo] = useState(false)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
@@ -116,6 +121,9 @@ export default function AssistantPage() {
   const objectUrls = useRef<string[]>([])
   const dragDepth = useRef(0)
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Ignore is undoable for 5 s, so the DELETE of a stored card waits until the window closes.
+  const pendingDelete = useRef<string | null>(null)
+  const validating = useRef(new Set<string>())
 
   useEffect(() => {
     const el = scrollRef.current
@@ -128,6 +136,7 @@ export default function AssistantPage() {
       if (timerRef.current) clearInterval(timerRef.current)
       if (replyTimer.current) clearTimeout(replyTimer.current)
       if (undoTimer.current) clearTimeout(undoTimer.current)
+      if (pendingDelete.current) void knowledgeApi.remove(pendingDelete.current, true)
       urls.forEach((u) => URL.revokeObjectURL(u))
     }
   }, [])
@@ -221,10 +230,23 @@ export default function AssistantPage() {
     }
   }
 
-  const validateCard = (id: string) => {
+  const validateCard = async (id: string) => {
+    if (cards.find((c) => c.id === id)?.remote) {
+      if (validating.current.has(id)) return
+      validating.current.add(id)
+      const error = await knowledgeApi.validate(id)
+      validating.current.delete(id)
+      if (error) return notify.error(error)
+    }
     setCards((prev) => prev.map((c) => (c.id === id ? { ...c, status: "shared" } : c)))
     setSharedId(id)
     setTimeout(() => setSharedId((s) => (s === id ? null : s)), 2000)
+  }
+
+  const flushDelete = () => {
+    const id = pendingDelete.current
+    pendingDelete.current = null
+    if (id) void knowledgeApi.remove(id)
   }
 
   const ignoreCard = (id: string) => {
@@ -240,19 +262,29 @@ export default function AssistantPage() {
     }, reduce ? 0 : 200)
     setIgnored({ card, index })
     if (undoTimer.current) clearTimeout(undoTimer.current)
-    undoTimer.current = setTimeout(() => setIgnored(null), 5000)
+    flushDelete()
+    if (card.remote) pendingDelete.current = card.id
+    undoTimer.current = setTimeout(() => {
+      setIgnored(null)
+      flushDelete()
+    }, 5000)
   }
 
   const undoIgnore = () => {
     if (!ignored) return
     if (undoTimer.current) clearTimeout(undoTimer.current)
+    pendingDelete.current = null
     const { card, index } = ignored
     setCards((prev) => (prev.some((c) => c.id === card.id) ? prev : [...prev.slice(0, index), card, ...prev.slice(index)]))
     setIgnored(null)
     highlightCard(card.id)
   }
 
-  const editCard = (id: string, patch: { title: string; fields: CardField[] }) => {
+  const editCard = async (id: string, patch: { title: string; fields: CardField[] }) => {
+    if (cards.find((c) => c.id === id)?.remote) {
+      const error = await knowledgeApi.edit(id, { title: patch.title, content: patch.fields.map((f) => f.value).join("\n\n") })
+      if (error) return notify.error(error)
+    }
     setCards((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)))
   }
 
@@ -285,40 +317,61 @@ export default function AssistantPage() {
     setStreamingId(null)
   }
 
-  const respond = (text: string, files: Attachment[], withSkill: Skill | null) => {
+  const applyReply = (reply: Reply, drafting?: DraftCard) => {
+    const id = crypto.randomUUID()
+    let cardId: string | undefined
+
+    const known = new Set(feed.map((f) => f.key))
+    const added: FeedItem[] = []
+    for (const draft of reply.feed ?? []) {
+      if (known.has(draft.key)) continue
+      known.add(draft.key)
+      added.push({ ...draft, id: crypto.randomUUID(), createdAt: now() })
+    }
+    if (added.length > 0) setFeed((prev) => [...prev, ...added])
+
+    if (reply.completeCard && drafting) {
+      cardId = drafting.id
+      setCards((prev) => prev.map((c) => (c.id === drafting.id ? reply.completeCard!(c) : c)))
+    } else if (reply.newCard) {
+      cardId = reply.newCardId ?? crypto.randomUUID()
+      const card = { ...reply.newCard, id: cardId, createdAt: now() }
+      setCards((prev) => [...prev, card])
+      announceCard(cardId)
+    } else if (added.length > 0) {
+      announceCard(added[0].id, false)
+    }
+
+    setPending(false)
+    setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, followUp: reply.followUp, cardId, feedIds: added.map((f) => f.id) }])
+    stream(id, reply.text.length)
+  }
+
+  const showError = (text: string) => {
+    const id = crypto.randomUUID()
+    setPending(false)
+    setMessages((prev) => [...prev, { id, role: "assistant", text, shown: text.length, error: true }])
+  }
+
+  const respond = async (text: string, files: Attachment[], withSkill: Skill | null, history: Message[]) => {
     const drafting = cards.findLast((c) => c.status === "proposed")
     setPending(true)
     stickRef.current = true
 
+    if (!demo) {
+      const result = await askKulsan({
+        message: text,
+        history: history.filter((m) => !m.error && m.text).map((m) => ({ role: m.role, text: m.text })),
+        attachments: files.map((f) => f.name),
+        skill: withSkill?.id,
+      })
+      if (result.kind === "ok") return applyReply(result.reply)
+      if (result.kind === "error") return showError(result.message)
+      setDemo(true)
+    }
+
     replyTimer.current = setTimeout(() => {
-      const reply = think({ prompt: text, skill: withSkill?.id, attachments: files, drafting })
-      const id = crypto.randomUUID()
-      let cardId: string | undefined
-
-      const known = new Set(feed.map((f) => f.key))
-      const added: FeedItem[] = []
-      for (const draft of reply.feed ?? []) {
-        if (known.has(draft.key)) continue
-        known.add(draft.key)
-        added.push({ ...draft, id: crypto.randomUUID(), createdAt: Date.now() })
-      }
-      if (added.length > 0) setFeed((prev) => [...prev, ...added])
-
-      if (reply.completeCard && drafting) {
-        cardId = drafting.id
-        setCards((prev) => prev.map((c) => (c.id === drafting.id ? reply.completeCard!(c) : c)))
-      } else if (reply.newCard) {
-        cardId = crypto.randomUUID()
-        const card = { ...reply.newCard, id: cardId, createdAt: Date.now() }
-        setCards((prev) => [...prev, card])
-        announceCard(cardId)
-      } else if (added.length > 0) {
-        announceCard(added[0].id, false)
-      }
-
-      setPending(false)
-      setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, followUp: reply.followUp, cardId, feedIds: added.map((f) => f.id) }])
-      stream(id, reply.text.length)
+      applyReply(think({ prompt: text, skill: withSkill?.id, attachments: files, drafting }), drafting)
     }, 700)
   }
 
@@ -333,17 +386,18 @@ export default function AssistantPage() {
     setInput("")
     setAttachments([])
     setSkill(null)
-    respond(text, files, withSkill)
+    void respond(text, files, withSkill, messages)
   }
 
   // Only answers that touched no card can be replayed without duplicating or corrupting cards.
   const retry = (assistantId: string) => {
     if (pending || streamingId) return
     const index = messages.findIndex((m) => m.id === assistantId)
-    const prompt = messages.slice(0, index).findLast((m) => m.role === "user")
+    const promptIndex = messages.slice(0, index).findLastIndex((m) => m.role === "user")
+    const prompt = messages[promptIndex]
     if (!prompt) return
     setMessages((prev) => prev.filter((m) => m.id !== assistantId))
-    respond(prompt.text, prompt.attachments ?? [], SKILLS.find((s) => s.id === prompt.skill) ?? null)
+    void respond(prompt.text, prompt.attachments ?? [], SKILLS.find((s) => s.id === prompt.skill) ?? null, messages.slice(0, promptIndex))
   }
 
   const cite = (id: number, message: Message) => {
@@ -436,6 +490,14 @@ export default function AssistantPage() {
               </span>
             )}
           </Button>
+          {demo && (
+            <span
+              className="absolute left-3 top-3 z-10 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground shadow-xs"
+              title="The AI is not connected on this environment: answers come from a local demo."
+            >
+              Demo mode
+            </span>
+          )}
           {dragging && (
             <div className="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-background/90 text-sm animate-in fade-in duration-150 motion-reduce:animate-none">
               <Upload className="h-6 w-6 text-primary" />
