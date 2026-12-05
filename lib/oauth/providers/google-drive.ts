@@ -6,7 +6,7 @@
  * authenticates a session. Can reuse the exact same Google Cloud OAuth client as the login
  * provider (same clientId/clientSecret, service_name "google-drive" stores its own copy so the
  * two purposes stay administratively separate even when the underlying app is shared) -- just
- * needs the drive.readonly scope added to that app's consent screen.
+ * needs the metadata and identity scopes added to that app's consent screen.
  */
 
 import { BaseOAuthProvider } from "../base-provider";
@@ -22,7 +22,7 @@ export class GoogleDriveOAuthProvider extends BaseOAuthProvider {
   }
 
   getScopes(): string[] {
-    return ['https://www.googleapis.com/auth/drive.readonly'];
+    return ['openid', 'email', 'https://www.googleapis.com/auth/drive.metadata.readonly'];
   }
 
   getAuthorizationUrl(config: OAuthConfig, state: string): string {
@@ -36,7 +36,7 @@ export class GoogleDriveOAuthProvider extends BaseOAuthProvider {
     // FIRST consent; without prompt=consent a returning user who already granted this scope
     // gets no refresh_token on subsequent authorizations (same gotcha as the login provider).
     url.searchParams.set("access_type", "offline");
-    url.searchParams.set("prompt", "consent");
+    url.searchParams.set("prompt", "consent select_account");
     return url.toString();
   }
 
@@ -44,6 +44,8 @@ export class GoogleDriveOAuthProvider extends BaseOAuthProvider {
     try {
       const response = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST",
+        signal: AbortSignal.timeout(12_000),
+        cache: "no-store",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           client_id: config.clientId,
@@ -54,7 +56,7 @@ export class GoogleDriveOAuthProvider extends BaseOAuthProvider {
         }).toString(),
       });
       if (!response.ok) {
-        console.error(`❌ [Google Drive OAuth] Token exchange failed: ${response.status}`, await response.text());
+        console.error(`❌ [Google Drive OAuth] Token exchange failed: ${response.status}`);
         return null;
       }
       const data = await response.json();
@@ -75,13 +77,15 @@ export class GoogleDriveOAuthProvider extends BaseOAuthProvider {
   /** Used to show "connected as: user@gmail.com" -- not a NeoSaaS identity. */
   async getUserInfo(accessToken: string): Promise<OAuthUserInfo | null> {
     try {
-      const res = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+      const res = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
         headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(12_000),
+        cache: "no-store",
       });
       if (!res.ok) return null;
       const data = await res.json();
       return {
-        id: data.id, email: data.email, name: data.name ?? null,
+        id: data.sub, email: data.email, name: data.name ?? null,
         firstName: data.given_name ?? null, lastName: data.family_name ?? null,
         avatar: data.picture ?? null, provider: 'google-drive',
       };
