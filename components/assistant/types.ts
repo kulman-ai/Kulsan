@@ -1,10 +1,11 @@
 import type { LucideIcon } from "lucide-react"
+import type { OdooCardRow, OdooCardTotal } from "@/lib/kulsan/types"
 
 export interface Source {
   id: number
   title: string
   author: string
-  kind: "knowledge" | "rule" | "file"
+  kind: "knowledge" | "rule" | "file" | "odoo"
 }
 
 export interface Attachment {
@@ -87,5 +88,6 @@ export type FeedDraft =
   | { type: "quote"; key: string; amount: number; cost: number; margin: number; threshold: number; admissible: boolean }
   | { type: "contradiction"; key: string; topic: string; sides: [CompanyCard, CompanyCard]; flagged?: boolean }
   | { type: "handover"; key: string; tool: string; backup?: string }
+  | { type: "odoo"; key: string; resource: string; label: string; rows: OdooCardRow[]; count: number; totals: OdooCardTotal[]; totalsComplete: boolean }
 
 export type FeedItem = FeedDraft & FeedBase

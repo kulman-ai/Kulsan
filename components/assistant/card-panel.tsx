@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { AlertTriangle, BookOpen, Calculator, Check, ChevronDown, Flag, Info, LifeBuoy, MessageSquareText, Pencil, Scale, Sparkles, Undo2, Users, X } from "lucide-react"
+import Link from "next/link"
+import { AlertTriangle, ArrowUpRight, BookOpen, Calculator, Check, ChevronDown, Database, Flag, Info, LifeBuoy, MessageSquareText, Pencil, Scale, Sparkles, Undo2, Users, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ACTIVE_RULE, COLLEAGUES } from "./mock-brain"
@@ -217,7 +218,22 @@ const FEED_LOOK = {
   quote: { icon: Calculator, label: "Quote check", tone: "text-foreground/80" },
   contradiction: { icon: AlertTriangle, label: "Contradiction", tone: "text-orange-700 dark:text-orange-300" },
   handover: { icon: LifeBuoy, label: "Handover risk", tone: "text-rose-700 dark:text-rose-300" },
+  odoo: { icon: Database, label: "From your Odoo", tone: "text-emerald-700 dark:text-emerald-300" },
 } as const
+
+const ODOO_STATUS: Record<string, { label: string; tone: string }> = {
+  draft: { label: "Quotation", tone: "bg-muted text-muted-foreground" },
+  sent: { label: "Sent", tone: "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300" },
+  sale: { label: "Order", tone: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
+  cancel: { label: "Cancelled", tone: "bg-muted text-muted-foreground line-through" },
+  not_paid: { label: "Not paid", tone: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300" },
+  partial: { label: "Partly paid", tone: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300" },
+  in_payment: { label: "In payment", tone: "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300" },
+  paid: { label: "Paid", tone: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
+  reversed: { label: "Reversed", tone: "bg-muted text-muted-foreground" },
+}
+
+const money = (amount: number, currency: string | null) => `${euros.format(amount)}${currency ? ` ${currency}` : ""}`
 
 function SourceLine({ card }: { card: CompanyCard }) {
   return (
@@ -251,7 +267,7 @@ function FeedCard({ item, active, flash, onUpdate }: {
       <div className="flex items-center justify-between gap-2">
         <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide", look.tone)}>
           <look.icon className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{look.label}</span>
+          <span className="truncate">{item.type === "odoo" ? `${look.label} · ${item.label}` : look.label}</span>
         </span>
         <time dateTime={new Date(item.createdAt).toISOString()} className="shrink-0 font-mono text-[11px] text-muted-foreground">
           {timeFormat.format(item.createdAt)}
@@ -347,6 +363,53 @@ function FeedCard({ item, active, flash, onUpdate }: {
                 Flag to owners
               </Button>
             )}
+          </div>
+        </>
+      )}
+
+      {item.type === "odoo" && (
+        <>
+          <p className="mt-2.5 text-xs leading-5 text-muted-foreground">
+            {item.count === 0 ? "Nothing matches in Odoo." : `${item.count} result${item.count > 1 ? "s" : ""}${item.count > item.rows.length ? `, first ${item.rows.length} shown` : ""} · read only`}
+          </p>
+          {item.rows.length > 0 && (
+            <ul className="mt-2 divide-y divide-border rounded-xl border border-border">
+              {item.rows.map((row, i) => {
+                const status = row.status ? ODOO_STATUS[row.status] : undefined
+                return (
+                  <li key={`${row.name}-${i}`} className="flex items-center gap-2 px-2.5 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium leading-5">{row.name}</p>
+                      {row.detail && <p className="truncate text-[11px] leading-4 text-muted-foreground">{row.detail}</p>}
+                    </div>
+                    {row.amount !== null && <span className="shrink-0 font-mono text-sm tabular-nums">{euros.format(row.amount)}</span>}
+                    {row.status && (
+                      <span className={cn("shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium", status?.tone ?? "bg-muted text-muted-foreground")}>
+                        {status?.label ?? row.status}
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {item.totals.map((t) => (
+            <p key={`${t.label}-${t.currency}`} className="mt-2 flex items-baseline justify-between gap-2 rounded-xl bg-muted/60 px-3 py-2 text-sm">
+              <span className="text-xs font-medium text-muted-foreground">
+                {t.label}
+                {!item.totalsComplete && " (first 1000)"}
+              </span>
+              <span className="font-mono font-semibold tabular-nums">{money(t.amount, t.currency)}</span>
+            </p>
+          ))}
+          <div className="mt-3 border-t border-border pt-3">
+            <Link
+              href="/dashboard/connectors/odoo"
+              className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-foreground/80 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              View in KULSAN
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
         </>
       )}
