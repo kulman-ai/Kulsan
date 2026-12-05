@@ -33,6 +33,7 @@ export class OdooError extends Error {
 export const ODOO_RESOURCES = {
   customers: {
     label: "Customers",
+    app: "Contacts",
     model: "res.partner",
     domain: [["customer_rank", ">", 0]],
     fields: ["name", "email", "phone", "city", "country_id"],
@@ -40,6 +41,7 @@ export const ODOO_RESOURCES = {
   },
   quotes: {
     label: "Quotes & orders",
+    app: "Sales",
     model: "sale.order",
     domain: [],
     fields: ["name", "partner_id", "date_order", "amount_untaxed", "amount_total", "state"],
@@ -47,6 +49,7 @@ export const ODOO_RESOURCES = {
   },
   invoices: {
     label: "Invoices",
+    app: "Invoicing",
     model: "account.move",
     domain: [["move_type", "in", ["out_invoice", "out_refund"]]],
     fields: ["name", "partner_id", "invoice_date", "amount_total", "amount_residual", "payment_state"],
@@ -54,6 +57,7 @@ export const ODOO_RESOURCES = {
   },
   products: {
     label: "Products",
+    app: "Sales or Inventory",
     model: "product.product",
     domain: [],
     fields: ["name", "default_code", "list_price", "standard_price"],
@@ -256,7 +260,25 @@ export async function connectOdoo(input: OdooCredentials): Promise<OdooSession &
 type Domain = unknown[]
 
 /** search_read / search_count on a whitelisted resource, through JSON-2 or the jsonrpc fallback. */
+// customer_rank only exists once Sales or Invoicing is installed; without it, top-level contacts are the customers.
+const CUSTOMERS_WITHOUT_RANK: Domain = [["parent_id", "=", false], ["user_ids", "=", false]]
+
+function withoutCustomerRank(domain: Domain): Domain | null {
+  const rest = domain.filter((c) => !(Array.isArray(c) && c[0] === "customer_rank"))
+  return rest.length === domain.length ? null : [...CUSTOMERS_WITHOUT_RANK, ...rest]
+}
+
 async function callResource(session: OdooSession, resource: OdooResource, method: "search_read" | "search_count", domain: Domain, kwargs: Record<string, unknown> = {}) {
+  try {
+    return await callResourceOnce(session, resource, method, domain, kwargs)
+  } catch (error) {
+    const fallback = resource === "customers" ? withoutCustomerRank(domain) : null
+    if (!fallback || !(error instanceof OdooError) || error.status === 401) throw error
+    return callResourceOnce(session, resource, method, fallback, kwargs)
+  }
+}
+
+async function callResourceOnce(session: OdooSession, resource: OdooResource, method: "search_read" | "search_count", domain: Domain, kwargs: Record<string, unknown> = {}) {
   const spec = ODOO_RESOURCES[resource]
   const url = await normalizeOdooUrl(session.url)
 
@@ -264,7 +286,7 @@ async function callResource(session: OdooSession, resource: OdooResource, method
     const { status, data } = await json2({ ...session, url }, spec.model, method, { domain, ...kwargs })
     if (status === 401 || status === 403) throw new OdooError("Odoo no longer accepts this API key. Reconnect Odoo.", 401)
     if (status === 404 || (status >= 400 && /model|module/i.test(String(data?.message)))) {
-      throw new OdooError(`${spec.label} are not available: the matching Odoo app is not installed.`, 404)
+      throw new OdooError(`${spec.label} are not available: install the ${spec.app} app in your Odoo to see them here.`, 404)
     }
     if (status !== 200) throw new OdooError(`Odoo answered with an error (HTTP ${status}).`, 502)
     return data as unknown
