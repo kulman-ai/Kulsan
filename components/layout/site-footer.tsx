@@ -10,6 +10,7 @@ import { BlockWrapper } from "@/components/layers/block-wrapper"
 import { clientLayerRegistry } from "@/lib/layers/registry-client"
 import { shouldShowLogoInHeader, shouldShowSiteNameInHeader } from "@/lib/logo-display"
 import { buildClientTemplateVariables, interpolateDeep, interpolateTemplateString } from "@/lib/pages/template-variables-core"
+import { withoutDocumentationLinks } from "@/lib/pages/retired-documentation"
 import type { FooterConfig, FooterModule } from "@/types/site-nav"
 
 // Charles (2026-07-14): the footer's own "Columns" module needs to render
@@ -185,7 +186,13 @@ export function SiteFooter({ footerConfig }: { footerConfig?: FooterConfig | nul
     hostingProviderContact: platformConfig.hostingProviderContact,
   })
 
+  const siteUrl = platformConfig.seoSettings?.baseUrl || process.env.NEXT_PUBLIC_APP_URL
   const modules = interpolateDeep(footerConfig?.modules?.length ? footerConfig.modules : defaultModules, variables)
+    .flatMap((module): FooterModule[] => {
+      if (module.type !== "links") return [module]
+      const links = withoutDocumentationLinks(module.links, siteUrl)
+      return links.length ? [{ ...module, links }] : []
+    })
   const tagline = interpolateTemplateString(footerConfig?.tagline || landing.tagline, variables)
   const copyrightText = interpolateTemplateString(
     footerConfig?.copyrightText || `© {{year}} ${siteName}. ${t.rights}`,

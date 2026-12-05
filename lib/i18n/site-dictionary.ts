@@ -28,19 +28,6 @@ const en = {
     empty: "No offers available",
     emptyDescription: "Our offers will be available soon. Check back later."
   },
-  docs: {
-    backToSite: "Back to site",
-    ui: {
-      "Collapse Sidebar(sidebar)(aria-label)": "Collapse sidebar",
-      "Open Sidebar(sidebar)(aria-label)": "Open sidebar",
-      "Toggle Menu(mobile menu)(aria-label)": "Toggle menu",
-      "Next Page(pagination)": "Next page",
-      "Previous Page(pagination)": "Previous page",
-      "On this page(table of contents)": "On this page",
-      "No Headings(table of contents)": "No headings",
-      "Copy Anchor Link(heading anchor)(aria-label)": "Copy anchor link"
-    },
-  },
   article: { shareOn: "Share on", copyLink: "Copy link" },
   landing: {
     eyebrow: "THE COMPANY BRAIN",
@@ -77,7 +64,6 @@ const en = {
     main: "Main navigation",
     home: "Home",
     pricing: "Pricing",
-    documentation: "Documentation",
     privacy: "Privacy",
     terms: "Terms",
     openMenu: "Open menu",
@@ -121,19 +107,6 @@ const fr: typeof en = {
     empty: "Aucune offre disponible",
     emptyDescription: "Nos offres seront bientôt disponibles. Revenez nous voir."
   },
-  docs: {
-    backToSite: "Retour au site",
-    ui: {
-      "Collapse Sidebar(sidebar)(aria-label)": "Replier la barre latérale",
-      "Open Sidebar(sidebar)(aria-label)": "Ouvrir la barre latérale",
-      "Toggle Menu(mobile menu)(aria-label)": "Afficher ou masquer le menu",
-      "Next Page(pagination)": "Page suivante",
-      "Previous Page(pagination)": "Page précédente",
-      "On this page(table of contents)": "Sur cette page",
-      "No Headings(table of contents)": "Aucun titre",
-      "Copy Anchor Link(heading anchor)(aria-label)": "Copier le lien vers cette section"
-    },
-  },
   article: { shareOn: "Partager sur", copyLink: "Copier le lien" },
   landing: {
     eyebrow: "L’INTELLIGENCE DE L’ENTREPRISE",
@@ -170,7 +143,6 @@ const fr: typeof en = {
     main: "Navigation principale",
     home: "Accueil",
     pricing: "Tarifs",
-    documentation: "Documentation",
     privacy: "Confidentialité",
     terms: "Conditions",
     openMenu: "Ouvrir le menu",
