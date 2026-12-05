@@ -6,6 +6,7 @@ import { PageRenderer } from "@/components/pages/page-renderer"
 import { HomeFallback } from "@/components/pages/home-fallback"
 import { buildPageMetadata } from "@/lib/seo/page-metadata"
 import { isOfflineDev } from "@/lib/dev/offline-mode"
+import { getSiteDictionary } from "@/lib/i18n/site-dictionary"
 import type { Locale } from "@/app/[locale]/layout"
 
 // Was a static `metadata` export — always "Home" in English regardless of
@@ -31,15 +32,15 @@ async function resolveHomePagePath(locale: string): Promise<string> {
   return row?.pagePath ?? "/"
 }
 
-const homeMetadata = {
-  title: "The Company Brain",
-  description: "From individual intelligence to collective intelligence. Empower your people. Connect your knowledge. Orchestrate your organization.",
-}
-
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await params
+  const { landing } = getSiteDictionary(locale)
+  const homeMetadata = {
+    title: landing.metaTitle,
+    description: `${landing.tagline} ${landing.description}`,
+  }
   if (isOfflineDev()) return homeMetadata
 
-  const { locale } = await params
   const pagePath = await resolveHomePagePath(locale)
   return buildPageMetadata({
     pagePath,
@@ -57,7 +58,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     <PageRenderer
       pagePath={pagePath}
       locale={locale}
-      fallback={<HomeFallback />}
+      fallback={<HomeFallback locale={locale} />}
       // Charles (2026-07-15): NOT `className="container ..."` — every block
       // is already wrapped in a full-bleed `<section className="w-full ...">`
       // (components/layers/block-wrapper.tsx) specifically so a block like
