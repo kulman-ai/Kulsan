@@ -8,15 +8,9 @@ import { type JWTPayload } from "@/lib/auth"
 import { usePlatformConfig } from "@/contexts/platform-config-context"
 import { SiteNameText } from "@/components/common/site-name-text"
 import { useLocale } from "@/lib/i18n/use-locale"
+import { getSiteDictionary } from "@/lib/i18n/site-dictionary"
 import { AuthNavButtons } from "@/components/layout/auth-nav-buttons"
 import type { NavLink } from "@/types/site-nav"
-
-const DEFAULT_ITEMS: NavLink[] = [
-  { href: "", label: "Home" },
-  { href: "/pricing", label: "Pricing" },
-  { href: "/legal/privacy", label: "Privacy" },
-  { href: "/legal/terms", label: "Terms" },
-]
 
 interface MobileMenuProps {
   user?: JWTPayload | null
@@ -32,14 +26,20 @@ export function MobileMenu({ user, showAuthButtons = true, items }: MobileMenuPr
   const { siteName, siteNameStyle, siteNameHtml } = usePlatformConfig()
   const locale = useLocale()
   const [open, setOpen] = useState(false)
-  const navItems = items && items.length > 0 ? items : DEFAULT_ITEMS
+  const { navigation: t } = getSiteDictionary(locale)
+  const navItems: NavLink[] = items?.length ? items : [
+    { href: "", label: t.home },
+    { href: "/pricing", label: t.pricing },
+    { href: "/legal/privacy", label: t.privacy },
+    { href: "/legal/terms", label: t.terms },
+  ]
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Button variant="ghost" size="icon" className="md:hidden">
           <Menu className="h-6 w-6" />
-          <span className="sr-only">Open menu</span>
+          <span className="sr-only">{t.openMenu}</span>
         </Button>
       </SheetTrigger>
       <SheetContent side="right" className="w-[75vw] sm:max-w-sm">
@@ -47,7 +47,7 @@ export function MobileMenu({ user, showAuthButtons = true, items }: MobileMenuPr
           <SiteNameText siteName={siteName} siteNameStyle={siteNameStyle} siteNameHtml={siteNameHtml} className="font-bold text-2xl tracking-tight" />
         </div>
         <div className="flex flex-col gap-6 px-2 py-6">
-          <nav className="flex flex-col space-y-4">
+          <nav aria-label={t.main} className="flex flex-col space-y-4">
             {navItems.map((link) => {
               const href = link.href ? `/${locale}${link.href}` : `/${locale}`
               return (
