@@ -5,7 +5,7 @@
  * Chaque provider spécifique (GitHub, Google, etc.) hérite de cette classe.
  */
 
-import { serviceApiRepository } from "@/lib/services";
+import { serviceApiRepository } from "@/lib/services/repository";
 import type { OAuthConfig, OAuthProvider, OAuthCredentials, OAuthMetadata } from "./types";
 
 export abstract class BaseOAuthProvider {
