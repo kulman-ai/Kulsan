@@ -1,5 +1,6 @@
 "use client"
 
+import { isFreeProduct } from "@/lib/product-pricing"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useLocale } from "@/lib/i18n/use-locale"
@@ -85,7 +86,7 @@ export default function PricingPage() {
 
   // Get button text based on product type
   const getButtonText = (product: any) => {
-    if (product.isFree) return t.freeAccess
+    if (isFreeProduct(product)) return t.freeAccess
     switch (product.type) {
       case 'appointment':
         return t.book
@@ -102,7 +103,7 @@ export default function PricingPage() {
   const formatPrice = (product: any) => {
     const currency = product.currency === 'USD' ? '$' : '€'
 
-    if (product.isFree) {
+    if (isFreeProduct(product)) {
       return { price: t.free, suffix: "", paymentLabel: "" }
     }
 
@@ -194,7 +195,7 @@ export default function PricingPage() {
                   </div>
                 )}
 
-                {product.isFree && (
+                {isFreeProduct(product) && (
                   <div className="absolute -top-4 right-4">
                     <Badge className="bg-brand text-white">{t.free}</Badge>
                   </div>
@@ -226,7 +227,7 @@ export default function PricingPage() {
                         <span className="text-muted-foreground text-sm">{suffix}</span>
                       )}
                     </div>
-                    {paymentLabel && !product.isFree && (
+                    {paymentLabel && !isFreeProduct(product) && (
                       <span className={`inline-block mt-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full ${
                         paymentLabel === 'subscription'
                           ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
