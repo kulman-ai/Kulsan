@@ -6,7 +6,6 @@ import { pageLayers } from "@/db/schema"
 import { BlockRenderer } from "@/components/layers/block-renderer"
 import { PreviewChrome } from "@/components/common/preview-chrome"
 import { isOfflineDev } from "@/lib/dev/offline-mode"
-import { buildHomeLayers } from "@/lib/pages/home-content"
 import { loadPreviewLayers } from "@/lib/pages/preview-layers"
 
 interface PageRendererProps {
@@ -14,17 +13,6 @@ interface PageRendererProps {
   locale: string
   fallback: ReactNode
   className?: string
-}
-
-function offlineLayersForPath(pagePath: string, locale: string) {
-  if (pagePath === "/") {
-    return buildHomeLayers(locale).map((layer, index) => ({
-      id: `offline-home-${index}`,
-      layerType: layer.layerType,
-      props: layer.props,
-    }))
-  }
-  return []
 }
 
 export async function PageRenderer({ pagePath, locale, fallback, className }: PageRendererProps) {
@@ -47,16 +35,7 @@ export async function PageRenderer({ pagePath, locale, fallback, className }: Pa
   }
 
   if (isOfflineDev()) {
-    const offlineLayers = offlineLayersForPath(pagePath, locale)
-    return (
-      <div className={className}>
-        {offlineLayers.length > 0 ? (
-          <BlockRenderer layers={offlineLayers} pagePath={pagePath} locale={locale} />
-        ) : (
-          fallback
-        )}
-      </div>
-    )
+    return <div className={className}>{fallback}</div>
   }
 
   let layers: { id: string; layerType: string; props: unknown }[] = []
