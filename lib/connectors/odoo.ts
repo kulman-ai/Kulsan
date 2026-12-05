@@ -1,3 +1,4 @@
+import { z } from "zod"
 import { expandOdooAddress } from "./odoo-address"
 import { lookup as dnsLookup } from "node:dns"
 import { lookup } from "node:dns/promises"
@@ -252,21 +253,164 @@ export async function connectOdoo(input: OdooCredentials): Promise<OdooSession &
   return { ...creds, uid, api: "jsonrpc", name: users?.[0]?.name ?? creds.username, company: users?.[0]?.company_id?.[1] ?? null }
 }
 
-export async function readOdoo(session: OdooSession, resource: OdooResource, limit = 50) {
+type Domain = unknown[]
+
+/** search_read / search_count on a whitelisted resource, through JSON-2 or the jsonrpc fallback. */
+async function callResource(session: OdooSession, resource: OdooResource, method: "search_read" | "search_count", domain: Domain, kwargs: Record<string, unknown> = {}) {
   const spec = ODOO_RESOURCES[resource]
-  const kwargs = { fields: [...spec.fields], limit, order: spec.order }
   const url = await normalizeOdooUrl(session.url)
 
   if (session.api === "json2") {
-    const { status, data } = await json2({ ...session, url }, spec.model, "search_read", { domain: spec.domain, ...kwargs })
+    const { status, data } = await json2({ ...session, url }, spec.model, method, { domain, ...kwargs })
     if (status === 401 || status === 403) throw new OdooError("Odoo no longer accepts this API key. Reconnect Odoo.", 401)
     if (status === 404 || (status >= 400 && /model|module/i.test(String(data?.message)))) {
       throw new OdooError(`${spec.label} are not available: the matching Odoo app is not installed.`, 404)
     }
-    if (status !== 200 || !Array.isArray(data)) throw new OdooError(`Odoo answered with an error (HTTP ${status}).`, 502)
-    return data as Record<string, unknown>[]
+    if (status !== 200) throw new OdooError(`Odoo answered with an error (HTTP ${status}).`, 502)
+    return data as unknown
   }
 
-  const rows = await jsonrpc(url, "object", "execute_kw", [session.db, session.uid, session.apiKey, spec.model, "search_read", [spec.domain], kwargs])
-  return (rows ?? []) as Record<string, unknown>[]
+  return (await jsonrpc(url, "object", "execute_kw", [session.db, session.uid, session.apiKey, spec.model, method, [domain], kwargs])) as unknown
+}
+
+async function searchRead(session: OdooSession, resource: OdooResource, domain: Domain, fields: readonly string[], limit: number) {
+  const data = await callResource(session, resource, "search_read", domain, { fields: [...fields], limit, order: ODOO_RESOURCES[resource].order })
+  if (session.api === "json2" && !Array.isArray(data)) throw new OdooError("Odoo answered with an error.", 502)
+  return (Array.isArray(data) ? data : []) as Record<string, unknown>[]
+}
+
+export async function readOdoo(session: OdooSession, resource: OdooResource, limit = 50) {
+  const spec = ODOO_RESOURCES[resource]
+  return searchRead(session, resource, [...spec.domain], spec.fields, limit)
+}
+
+// ─── Filtered search for the My Kulsan agent ─────────────────────────────────
+// The model never writes an Odoo domain: it fills this whitelisted structure, validated below,
+// and the domain is built here.
+
+export const ODOO_STATUSES = {
+  customers: [],
+  quotes: ["draft", "sent", "sale", "cancel"],
+  invoices: ["unpaid", "not_paid", "partial", "paid", "in_payment"],
+  products: [],
+} as const satisfies Record<OdooResource, readonly string[]>
+
+const SEARCH_SPEC: Record<OdooResource, { textFields: string[]; statusField?: string; dateField?: string; dateIsDatetime?: boolean; amountFields: string[] }> = {
+  customers: { textFields: ["name"], amountFields: [] },
+  quotes: { textFields: ["name", "partner_id"], statusField: "state", dateField: "date_order", dateIsDatetime: true, amountFields: ["amount_untaxed", "amount_total"] },
+  invoices: { textFields: ["name", "partner_id"], statusField: "payment_state", dateField: "invoice_date", amountFields: ["amount_total", "amount_residual"] },
+  products: { textFields: ["name", "default_code"], amountFields: [] },
+}
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Dates must be YYYY-MM-DD")
+  .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), "Invalid date")
+
+export const odooSearchSchema = z
+  .object({
+    resource: z.enum(["customers", "quotes", "invoices", "products"]),
+    text: z.string().trim().min(1).max(100).optional(),
+    status: z.string().trim().optional(),
+    dateFrom: isoDate.optional(),
+    dateTo: isoDate.optional(),
+    limit: z.coerce.number().int().min(1).max(20).default(10),
+  })
+  .strict()
+  .superRefine((f, ctx) => {
+    const allowed: readonly string[] = ODOO_STATUSES[f.resource]
+    if (f.status !== undefined && !allowed.includes(f.status)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["status"], message: allowed.length ? `status must be one of ${allowed.join(", ")} for ${f.resource}` : `${f.resource} have no status filter` })
+    }
+    if ((f.dateFrom || f.dateTo) && !SEARCH_SPEC[f.resource].dateField) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dateFrom"], message: `${f.resource} have no date filter` })
+    }
+    if (f.dateFrom && f.dateTo && f.dateFrom > f.dateTo) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dateTo"], message: "dateFrom must be before dateTo" })
+    }
+  })
+
+export type OdooSearchInput = z.input<typeof odooSearchSchema>
+export type OdooSearchFilters = Omit<OdooSearchInput, "resource" | "limit">
+
+export interface OdooTotal {
+  currency: string | null
+  /** Sums per amount field, rounded to 2 decimals. */
+  sums: Record<string, number>
+}
+
+export interface OdooSearchResult {
+  resource: OdooResource
+  label: string
+  filters: OdooSearchFilters
+  /** Compact rows: only the resource's fixed fields, many2one as its name. */
+  rows: Record<string, string | number | boolean | null>[]
+  /** Number of records matching in Odoo (may exceed rows.length). */
+  count: number
+  /** Computed in code over every matching record (up to TOTALS_CAP), grouped by currency. */
+  totals: OdooTotal[]
+  /** False when more records matched than TOTALS_CAP: totals cover only the first ones. */
+  totalsComplete: boolean
+}
+
+const TOTALS_CAP = 1000
+
+function compactValue(value: unknown): string | number | boolean | null {
+  if (Array.isArray(value)) return typeof value[1] === "string" ? value[1] : null
+  if (value === false || value === undefined) return null
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value
+  return null
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Filtered read-only search. Throws OdooError(400) when the filters are not allowed. */
+export async function searchOdoo(session: OdooSession, resource: OdooResource, filters: OdooSearchFilters = {}, limit = 10): Promise<OdooSearchResult> {
+  const parsed = odooSearchSchema.safeParse({ ...filters, resource, limit })
+  if (!parsed.success) throw new OdooError(parsed.error.issues.map((i) => i.message).join("; "), 400)
+  const f = parsed.data
+  const spec = ODOO_RESOURCES[resource]
+  const search = SEARCH_SPEC[resource]
+
+  // Prefix notation: the top-level terms are ANDed, "|" applies to the 2 terms after it.
+  const domain: Domain = [...spec.domain]
+  if (f.text) {
+    const terms = search.textFields.map((field) => [field, "ilike", f.text])
+    domain.push(...Array(terms.length - 1).fill("|"), ...terms)
+  }
+  if (f.status && search.statusField) {
+    // "unpaid" = not paid at all or partially paid, so the total owed is summed in code in one query.
+    if (f.status === "unpaid") domain.push([search.statusField, "in", ["not_paid", "partial"]])
+    else domain.push([search.statusField, "=", f.status])
+    // A draft invoice is not owed yet: payment filters only look at posted invoices.
+    if (resource === "invoices") domain.push(["state", "=", "posted"])
+  }
+  if (search.dateField) {
+    if (f.dateFrom) domain.push([search.dateField, ">=", search.dateIsDatetime ? `${f.dateFrom} 00:00:00` : f.dateFrom])
+    if (f.dateTo) domain.push([search.dateField, "<=", search.dateIsDatetime ? `${f.dateTo} 23:59:59` : f.dateTo])
+  }
+
+  const raw = await searchRead(session, resource, domain, spec.fields, f.limit)
+  const rows = raw.map((r) => Object.fromEntries(spec.fields.map((field) => [field, compactValue(r[field])])))
+  const counted = await callResource(session, resource, "search_count", domain)
+  const count = typeof counted === "number" ? counted : rows.length
+
+  let totals: OdooTotal[] = []
+  let totalsComplete = true
+  if (search.amountFields.length > 0 && count > 0) {
+    const amountRows = await searchRead(session, resource, domain, [...search.amountFields, "currency_id"], TOTALS_CAP)
+    totalsComplete = count <= amountRows.length
+    const byCurrency = new Map<string, OdooTotal>()
+    for (const r of amountRows) {
+      const currency = compactValue(r.currency_id)
+      const key = typeof currency === "string" ? currency : ""
+      const total = byCurrency.get(key) ?? { currency: key || null, sums: Object.fromEntries(search.amountFields.map((a) => [a, 0])) }
+      for (const a of search.amountFields) total.sums[a] += typeof r[a] === "number" ? (r[a] as number) : 0
+      byCurrency.set(key, total)
+    }
+    totals = [...byCurrency.values()].map((t) => ({ currency: t.currency, sums: Object.fromEntries(Object.entries(t.sums).map(([k, v]) => [k, round2(v)])) }))
+  }
+
+  const applied: OdooSearchFilters = { text: f.text, status: f.status, dateFrom: f.dateFrom, dateTo: f.dateTo }
+  return { resource, label: spec.label, filters: applied, rows, count, totals, totalsComplete }
 }

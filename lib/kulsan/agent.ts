@@ -1,9 +1,11 @@
 // Server only: the My Kulsan agent (LiteLLM, OpenAI-compatible tool calling).
 import { z } from "zod"
+import { OdooError, searchOdoo, type OdooResource, type OdooSearchResult } from "@/lib/connectors/odoo"
+import { loadOdooSession } from "@/lib/connectors/odoo-store"
 import { KNOWLEDGE_KINDS, proposeKnowledge, retrieveKnowledge, type KulsanContext } from "./knowledge"
 import { buildSystemPrompt, KULSAN_TOOLS } from "./prompt"
 import { ACTIVE_RULE, HARNESS_VERSION, evaluateQuote } from "./rules"
-import type { AskHistoryMessage, AskPanelItem, AskResponse, AskSource, KnownItem } from "./types"
+import type { AskHistoryMessage, AskPanelItem, AskResponse, AskSource, KnownItem, OdooCardRow, OdooCardTotal } from "./types"
 
 const MAX_ROUNDS = 5
 const CALL_TIMEOUT_MS = 30_000
@@ -76,6 +78,40 @@ const proposeArgs = z.object({
 const retrieveArgs = z.object({ query: z.string().trim().min(1).max(300) })
 const ruleArgs = z.object({ key: z.string() })
 const quoteArgs = z.object({ amountExclTax: z.coerce.number(), directCost: z.coerce.number() })
+const odooArgs = z.object({
+  resource: z.enum(["customers", "quotes", "invoices", "products"]),
+  text: z.string().optional(),
+  status: z.string().optional(),
+  dateFrom: z.string().optional(),
+  dateTo: z.string().optional(),
+})
+const ODOO_ROWS_FOR_MODEL = 20
+const ODOO_ROWS_ON_CARD = 5
+const UNPAID = new Set(["not_paid", "partial"])
+
+/** Reduces an Odoo search to what the read-only panel card shows (amounts already computed in code). */
+function odooCard(result: OdooSearchResult): { rows: OdooCardRow[]; totals: OdooCardTotal[] } {
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null)
+  const num = (v: unknown) => (typeof v === "number" ? v : null)
+  const due = result.resource === "invoices" && UNPAID.has(result.filters.status ?? "")
+  const rows = result.rows.slice(0, ODOO_ROWS_ON_CARD).map<OdooCardRow>((r) => {
+    switch (result.resource) {
+      case "invoices":
+        return { name: str(r.name) ?? "-", detail: str(r.partner_id), amount: num(due ? r.amount_residual : r.amount_total), status: str(r.payment_state) }
+      case "quotes":
+        return { name: str(r.name) ?? "-", detail: str(r.partner_id), amount: num(r.amount_total), status: str(r.state) }
+      case "products":
+        return { name: str(r.name) ?? "-", detail: str(r.default_code), amount: num(r.list_price), status: null }
+      default:
+        return { name: str(r.name) ?? "-", detail: str(r.city), amount: null, status: null }
+    }
+  })
+  const field = result.resource === "invoices" ? (due ? "amount_residual" : "amount_total") : result.resource === "quotes" ? "amount_total" : null
+  const label = due ? "Total due" : result.resource === "invoices" ? "Total invoiced" : "Total"
+  const totals = field ? result.totals.map((t) => ({ label, amount: t.sums[field] ?? 0, currency: t.currency })) : []
+  return { rows, totals }
+}
+
 const contradictionArgs = z.object({ topic: z.string().trim().min(1).max(200), a: z.coerce.number().int(), b: z.coerce.number().int() })
 
 export interface AskInput {
@@ -110,6 +146,17 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
     const n = sources.length + 1
     sources.push({ n, id, title: `${ACTIVE_RULE.label} ${ACTIVE_RULE.value} %`, author: `Harness ${HARNESS_VERSION}`, kind: "rule", sourceRef: "Harness", date: ACTIVE_RULE.approvedAt })
     return n
+  }
+
+  const odooSource = (result: OdooSearchResult) => {
+    const id = `odoo:${result.resource}:${JSON.stringify(result.filters)}`
+    const existing = sources.find((s) => s.id === id)
+    if (existing) return { n: existing.n, id }
+    const n = sources.length + 1
+    const f = result.filters
+    const detail = [f.text && `"${f.text}"`, f.status, f.dateFrom && `from ${f.dateFrom}`, f.dateTo && `to ${f.dateTo}`].filter(Boolean).join(", ")
+    sources.push({ n, id, title: `Odoo · ${result.label}${detail ? ` (${detail})` : ""}`, author: "Odoo", kind: "odoo", sourceRef: "Odoo", date: new Date().toISOString().slice(0, 10) })
+    return { n, id }
   }
 
   const markRuleUsed = () => {
@@ -170,6 +217,36 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
         if (!a || !b || a.id === b.id) return { error: "a and b must be 2 different retrieved items." }
         panel.push({ type: "contradiction", topic: parsed.data.topic, sides: [a, b] })
         return { ok: true }
+      }
+      case "searchOdoo": {
+        const parsed = odooArgs.safeParse(args)
+        if (!parsed.success) return { error: "resource must be one of customers, quotes, invoices, products." }
+        // The Odoo account is always the signed-in user's, never something the model chose.
+        const session = await loadOdooSession(ctx.userId)
+        if (!session) return { error: "Odoo is not connected. The user can connect it in Connectors." }
+        const { resource, ...filters } = parsed.data
+        let result: OdooSearchResult
+        try {
+          result = await searchOdoo(session, resource as OdooResource, filters, ODOO_ROWS_FOR_MODEL)
+        } catch (error) {
+          if (error instanceof OdooError) return { error: error.message }
+          throw error
+        }
+        const { n, id } = odooSource(result)
+        if (!panel.some((p) => p.type === "odoo" && p.key === id)) {
+          panel.push({ type: "odoo", key: id, resource: result.resource, label: result.label, count: result.count, totalsComplete: result.totalsComplete, ...odooCard(result) })
+        }
+        return {
+          n,
+          source: "Odoo",
+          resource: result.resource,
+          filters: result.filters,
+          count: result.count,
+          rows: result.rows,
+          totals: result.totals,
+          totalsComplete: result.totalsComplete,
+          note: result.count > result.rows.length ? `Only the first ${result.rows.length} of ${result.count} rows are listed; totals cover all matches${result.totalsComplete ? "" : " up to 1000"}.` : undefined,
+        }
       }
       default:
         return { error: `Unknown tool ${name}.` }

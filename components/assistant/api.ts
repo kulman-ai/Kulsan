@@ -32,7 +32,7 @@ function toCompanyCard(item: KnownItem): CompanyCard {
 }
 
 function toReply(res: AskResponse): Reply {
-  const sources: Source[] = res.sources.map((s) => ({ id: s.n, title: s.title, author: s.author, kind: s.kind === "rule" ? "rule" : "knowledge" }))
+  const sources: Source[] = res.sources.map((s) => ({ id: s.n, title: s.title, author: s.author, kind: s.kind === "rule" ? "rule" : s.kind === "odoo" ? "odoo" : "knowledge" }))
   const feed: FeedDraft[] = []
   let newCard: Reply["newCard"]
   let newCardId: string | undefined
@@ -53,6 +53,9 @@ function toReply(res: AskResponse): Reply {
     else if (p.type === "contradiction") {
       feed.push({ type: "contradiction", key: `contra-${p.sides[0].id}-${p.sides[1].id}`, topic: p.topic, sides: [toCompanyCard(p.sides[0]), toCompanyCard(p.sides[1])] })
     } else if (p.type === "handover") feed.push({ type: "handover", key: `handover-${p.tool.toLowerCase()}`, tool: p.tool })
+    else if (p.type === "odoo") {
+      feed.push({ type: "odoo", key: p.key, resource: p.resource, label: p.label, rows: p.rows, count: p.count, totals: p.totals, totalsComplete: p.totalsComplete })
+    }
   }
   return { text: res.message, sources: sources.length ? sources : undefined, feed, newCard, newCardId }
 }

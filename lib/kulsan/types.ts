@@ -28,6 +28,22 @@ export type AskPanelItem =
   | { type: "quote"; amount: number; cost: number; margin: number; threshold: number; admissible: boolean }
   | { type: "contradiction"; topic: string; sides: [KnownItem, KnownItem] }
   | { type: "handover"; tool: string }
+  | { type: "odoo"; key: string; resource: string; label: string; rows: OdooCardRow[]; count: number; totals: OdooCardTotal[]; totalsComplete: boolean }
+
+/** Read-only row of the "From your Odoo" card: already reduced to what the card shows. */
+export interface OdooCardRow {
+  name: string
+  /** Partner for quotes and invoices, city or reference otherwise. */
+  detail: string | null
+  amount: number | null
+  status: string | null
+}
+
+export interface OdooCardTotal {
+  label: string
+  amount: number
+  currency: string | null
+}
 
 export interface AskResponse {
   message: string

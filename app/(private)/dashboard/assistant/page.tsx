@@ -405,7 +405,7 @@ export default function AssistantPage() {
     setTimeout(() => setHighlighted((h) => (h === id ? null : h)), 1600)
     const source = message.sources?.find((s) => s.id === id)
     if (!source) return
-    const item = feed.findLast((f) => (source.kind === "rule" ? f.type === "rule" : f.type === "known" && f.card.title === source.title))
+    const item = feed.findLast((f) => (source.kind === "rule" ? f.type === "rule" : source.kind === "odoo" ? f.type === "odoo" && source.title.startsWith(`Odoo · ${f.label}`) : f.type === "known" && f.card.title === source.title))
     const card = cards.findLast((c) => c.sources.some((s) => sameSource(s, source)))
     const target = item?.id ?? card?.id
     if (target) revealCard(target)
