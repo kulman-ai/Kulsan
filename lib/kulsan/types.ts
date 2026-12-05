@@ -59,6 +59,8 @@ export interface AskResponse {
   message: string
   sources: AskSource[]
   panel: AskPanelItem[]
+  missingData?: string[]
+  actions?: string[]
   harnessVersion: string
 }
 

@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
-import { ArrowRight, Check, Compass, Copy, FileText, Layers, RotateCcw, Sparkles } from "lucide-react"
+import { ArrowRight, Check, Copy, FileText, Layers, RotateCcw, Sparkles } from "lucide-react"
 import { formatDate } from "@/components/harness/shared"
 import { Button } from "@/components/ui/button"
 import { notify } from "@/lib/notify"
@@ -154,12 +154,6 @@ export function AssistantMessage({ message, streaming, isLast, highlighted, onCi
     <article className="group flex gap-3 animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none sm:gap-4">
       <BrandMark className="mt-0.5" />
       <div className="min-w-0 flex-1">
-        {message.leaderDetails && (
-          <p className="mb-1.5 flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <Compass className="size-3.5" aria-hidden="true" />
-            Leader assistant · Harness {message.leaderDetails.harnessVersion}
-          </p>
-        )}
         {message.followUp && done && (
           <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
@@ -168,7 +162,7 @@ export function AssistantMessage({ message, streaming, isLast, highlighted, onCi
         )}
         <Prose text={message.text.slice(0, message.shown)} sources={message.sources} onCite={onCite} caret={streaming} />
 
-        {done && onCite && message.sources && message.sources.length > 0 && (
+        {done && !message.diagnostic && onCite && message.sources && message.sources.length > 0 && (
           <ol className="mt-4 flex flex-wrap gap-1.5" aria-label="Sources">
             {message.sources.map((s) => (
               <li key={s.id}>
@@ -189,7 +183,7 @@ export function AssistantMessage({ message, streaming, isLast, highlighted, onCi
           </ol>
         )}
 
-        {done && message.leaderDetails && (
+        {done && message.diagnostic && (
           <div className="mt-5 space-y-4 rounded-xl border border-border bg-background p-4 text-sm">
             <div>
               <h3 className="font-semibold">Sources</h3>
@@ -210,17 +204,17 @@ export function AssistantMessage({ message, streaming, isLast, highlighted, onCi
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <h3 className="font-semibold">Missing data</h3>
-                {message.leaderDetails.missingData.length ? (
+                {message.diagnostic.missingData.length ? (
                   <ul className="mt-2 list-disc space-y-1 pl-5">
-                    {message.leaderDetails.missingData.map((item, index) => <li key={index}>{item}</li>)}
+                    {message.diagnostic.missingData.map((item, index) => <li key={index}>{item}</li>)}
                   </ul>
                 ) : <p className="mt-1 text-muted-foreground">No missing data was flagged.</p>}
               </div>
               <div>
                 <h3 className="font-semibold">Suggested actions</h3>
-                {message.leaderDetails.actions.length ? (
+                {message.diagnostic.actions.length ? (
                   <ol className="mt-2 list-decimal space-y-1 pl-5">
-                    {message.leaderDetails.actions.map((item, index) => <li key={index}>{item}</li>)}
+                    {message.diagnostic.actions.map((item, index) => <li key={index}>{item}</li>)}
                   </ol>
                 ) : <p className="mt-1 text-muted-foreground">No action was suggested.</p>}
               </div>

@@ -1,6 +1,6 @@
 import { BookOpen, Calculator, Search, Wrench } from "lucide-react"
 import { OFFLINE_DEMO_RULE as ACTIVE_RULE } from "@/lib/kulsan/rules"
-import type { Attachment, CompanyCard, DraftCard, FeedDraft, LeaderDetails, Skill, Source } from "./types"
+import type { Attachment, CompanyCard, DraftCard, FeedDraft, DiagnosticDetails, Skill, Source } from "./types"
 
 // Offline fallback for POST /api/kulsan/ask, used only when no AI is wired (RM10: shown as Demo mode).
 
@@ -54,7 +54,7 @@ export interface Reply {
   text: string
   sources?: Source[]
   followUp?: boolean
-  leaderDetails?: LeaderDetails
+  diagnostic?: DiagnosticDetails
   /** Proposes a new card in the panel; only the author's Validate click shares it (RM1). */
   newCard?: Omit<DraftCard, "id">
   /** Id of newCard when it already exists in the company memory. */

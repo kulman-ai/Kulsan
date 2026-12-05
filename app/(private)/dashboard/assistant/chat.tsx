@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
-import { ArrowDown, Compass, PanelRight, Sparkles, Upload } from "lucide-react"
+import { ArrowDown, PanelRight, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { usePageTitle } from "@/hooks/use-page-title"
@@ -15,7 +15,6 @@ import { AssistantMessage, BrandMark, UserMessage } from "@/components/assistant
 import { SKILLS, think, type Reply } from "@/components/assistant/mock-brain"
 import { askKulsan, knowledgeApi } from "@/components/assistant/api"
 import type { Attachment, CardField, DraftCard, FeedItem, Message, Skill, Source } from "@/components/assistant/types"
-import type { AskMode } from "@/lib/kulsan/types"
 
 const MAX_FILES = 10
 const MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -27,12 +26,6 @@ const SUGGESTIONS: { skill: Skill["id"]; prompt: string }[] = [
   { skill: "share-method", prompt: "To price a job, I list every direct cost line by line, then add the margin." },
   { skill: "ask-memory", prompt: "What is the minimum gross margin on our quotes?" },
 ]
-const LEADER_SUGGESTIONS = [
-  "Can we grow our activity by 30 % without hiring?",
-  "Which know-how depends on a single person?",
-  "Are our quotes above the minimum margin?",
-]
-
 /** Fills the space left under the dashboard header, whatever banners sit above it. */
 function useFitHeight() {
   const ref = useRef<HTMLDivElement>(null)
@@ -90,10 +83,7 @@ const now = () => Date.now()
 
 const sameSource = (a: Source, b: Source) => a.id === b.id && a.title === b.title && a.kind === b.kind
 
-export default function AssistantChat({ canUseLeader, requestedLeader }: {
-  canUseLeader: boolean
-  requestedLeader: boolean
-}) {
+export default function AssistantChat() {
   usePageTitle("My Kulsan")
   const { ref: frameRef, height } = useFitHeight()
   const { user } = useUser()
@@ -102,16 +92,8 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
   const panelOpen = useSyncExternalStore(subscribePanel, readPanel, () => true)
   const isDesktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia("(min-width: 1024px)").matches, () => false)
 
-  const [mode, setMode] = useState<AskMode>(canUseLeader && requestedLeader ? "leader" : "employee")
-  const [threads, setThreads] = useState<Record<AskMode, Message[]>>({ employee: [], leader: [] })
-  const [drafts, setDrafts] = useState<Record<AskMode, string>>({ employee: "", leader: "" })
-  const leader = mode === "leader" && canUseLeader
-  const activeMode = leader ? "leader" : "employee"
-  const messages = threads[activeMode]
-  const input = drafts[activeMode]
-  const setMessages = (update: (previous: Message[]) => Message[]) =>
-    setThreads((previous) => ({ ...previous, [activeMode]: update(previous[activeMode]) }))
-  const setInput = (value: string) => setDrafts((previous) => ({ ...previous, [activeMode]: value }))
+  const [messages, setMessages] = useState<Message[]>([])
+  const [input, setInput] = useState("")
   const [streamingId, setStreamingId] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -172,16 +154,6 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
     stickRef.current = true
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     el.scrollTo({ top: el.scrollHeight, behavior: reduce ? "auto" : "smooth" })
-  }
-
-  const switchMode = (next: AskMode) => {
-    if (pending || streamingId || next === activeMode || (next === "leader" && !canUseLeader)) return
-    stickRef.current = true
-    setAtBottom(true)
-    setSheetOpen(false)
-    setDragging(false)
-    dragDepth.current = 0
-    setMode(next)
   }
 
   // ─── Attachments ───────────────────────────────────────────────────────────
@@ -370,7 +342,7 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
     }
 
     setPending(false)
-    setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, leaderDetails: reply.leaderDetails, followUp: reply.followUp, cardId, feedIds: added.map((f) => f.id) }])
+    setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, diagnostic: reply.diagnostic, followUp: reply.followUp, cardId, feedIds: added.map((f) => f.id) }])
     stream(id, reply.text.length)
   }
 
@@ -385,13 +357,12 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
     setPending(true)
     stickRef.current = true
 
-    if (!demo || leader) {
+    if (!demo) {
       const result = await askKulsan({
         message: text,
         history: history.filter((m) => !m.error && m.text).map((m) => ({ role: m.role, text: m.text })),
         attachments: files.map((f) => f.name),
         skill: withSkill?.id,
-        mode: activeMode,
       })
       if (result.kind === "ok") return applyReply(result.reply)
       if (result.kind === "error") return showError(result.message)
@@ -405,7 +376,6 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
 
   const send = (raw: string, files: Attachment[] = attachments, withSkill: Skill | null = skill) => {
     const text = raw.trim()
-    if (leader && !text) return
     if ((!text && files.length === 0) || pending || streamingId) return
 
     setMessages((prev) => [
@@ -413,10 +383,8 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
       { id: crypto.randomUUID(), role: "user", text, shown: text.length, attachments: files, skill: withSkill?.id },
     ])
     setInput("")
-    if (!leader) {
-      setAttachments([])
-      setSkill(null)
-    }
+    setAttachments([])
+    setSkill(null)
     void respond(text, files, withSkill, messages)
   }
 
@@ -455,22 +423,20 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
 
   const composer = (docked: boolean) => (
     <Composer
-      key={activeMode}
       value={input}
       onChange={setInput}
-      onSend={() => leader ? send(input, [], null) : send(input)}
+      onSend={() => send(input)}
       onStop={stop}
       pending={pending}
       streaming={streamingId !== null}
-      attachments={leader ? [] : attachments}
+      attachments={attachments}
       onAddFiles={addFiles}
       onRemoveAttachment={removeAttachment}
-      skill={leader ? null : skill}
+      skill={skill}
       onSkill={setSkill}
       autoFocus={docked}
       focusToken={focusToken}
-      placeholder={leader ? "Ask about growth, margins, capacity or know-how risks" : docked ? "Reply to My Kulsan" : undefined}
-      textOnly={leader}
+      placeholder={docked ? "Reply to My Kulsan" : undefined}
     />
   )
 
@@ -502,27 +468,9 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
         <ImpersonationBanner />
       </div>
       <h1 className="sr-only">My Kulsan</h1>
-      {canUseLeader && (
-        <div className="flex flex-wrap gap-1 border-b border-border bg-background px-4 py-2" role="group" aria-label="Choose an agent">
-          <Button type="button" size="sm" variant={!leader ? "secondary" : "ghost"} aria-pressed={!leader} disabled={pending || streamingId !== null} onClick={() => switchMode("employee")}>
-            <Sparkles aria-hidden="true" />
-            My Kulsan
-          </Button>
-          <Button type="button" size="sm" variant={leader ? "secondary" : "ghost"} aria-pressed={leader} disabled={pending || streamingId !== null} onClick={() => switchMode("leader")}>
-            <Compass aria-hidden="true" />
-            Leader assistant
-          </Button>
-        </div>
-      )}
-      {requestedLeader && !canUseLeader && (
-        <p role="status" className="border-b border-border bg-background px-4 py-2 text-sm text-muted-foreground">
-          The Leader assistant is reserved to authorized company rule approvers.
-        </p>
-      )}
-
       <div className="relative flex min-h-0 flex-1">
-        <section className="relative flex min-w-0 flex-1 flex-col bg-muted/20" {...(!leader ? dragHandlers : {})}>
-          {!leader && <Button
+        <section className="relative flex min-w-0 flex-1 flex-col bg-muted/20" {...dragHandlers}>
+          <Button
             variant="ghost"
             size="icon"
             className={cn("absolute right-3 top-3 z-10 h-8 w-8 text-muted-foreground hover:text-foreground", panelShown && "bg-muted text-foreground")}
@@ -539,8 +487,8 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
                 <span className="relative">{toReview}</span>
               </span>
             )}
-          </Button>}
-          {demo && !leader && (
+          </Button>
+          {demo && (
             <span
               className="absolute left-3 top-3 z-10 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground shadow-xs"
               title="The AI is not connected on this environment: answers come from a local demo."
@@ -563,23 +511,16 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
                   <div className="flex items-center justify-center gap-3">
                     <BrandMark className="h-9 w-9 rounded-xl" />
                     <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                      {leader ? "Leader assistant" : greeting ? `${greeting}${firstName ? `, ${firstName}` : ""}` : " "}
+                      {greeting ? `${greeting}${firstName ? `, ${firstName}` : ""}` : " "}
                     </h2>
                   </div>
                   <p className="mt-3 text-sm text-muted-foreground sm:text-base">
-                    {leader ? "Get a diagnosis based on company knowledge, active rules and Odoo." : "What do you know that your team should not lose?"}
+                    What do you know that your team should not lose?
                   </p>
                 </div>
                 {composer(false)}
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  {leader ? LEADER_SUGGESTIONS.map((prompt) => (
-                    <Button key={prompt} type="button" variant="outline" className="h-auto whitespace-normal text-left" onClick={() => {
-                      setInput(prompt)
-                      setFocusToken((token) => token + 1)
-                    }}>
-                      {prompt}
-                    </Button>
-                  )) : SUGGESTIONS.map((s) => {
+                  {SUGGESTIONS.map((s) => {
                     const k = SKILLS.find((x) => x.id === s.skill)!
                     return (
                       <button
@@ -611,7 +552,7 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
                           streaming={m.id === streamingId}
                           isLast={m.id === lastAssistantId}
                           highlighted={highlighted}
-                          onCite={leader ? undefined : (id) => cite(id, m)}
+                          onCite={(id) => cite(id, m)}
                           cardTitle={cards.find((c) => c.id === m.cardId)?.title}
                           cardShared={cards.find((c) => c.id === m.cardId)?.status === "shared"}
                           feedCount={m.feedIds?.filter((f) => feed.some((x) => x.id === f)).length}
@@ -652,14 +593,14 @@ export default function AssistantChat({ canUseLeader, requestedLeader }: {
           )}
         </section>
 
-        {panelOpen && !leader && (
+        {panelOpen && (
           <aside id="knowledge-cards" aria-label="Knowledge cards" className="hidden w-[320px] shrink-0 border-l border-border bg-background lg:flex lg:flex-col xl:w-[360px]">
             {panel()}
           </aside>
         )}
       </div>
 
-      <Sheet open={sheetOpen && !isDesktop && !leader} onOpenChange={setSheetOpen}>
+      <Sheet open={sheetOpen && !isDesktop} onOpenChange={setSheetOpen}>
         <SheetContent side="right" className="flex w-[min(380px,100vw)] flex-col gap-0 p-0 sm:max-w-[380px] [&>button:last-child]:hidden">
           <SheetTitle className="sr-only">Knowledge cards</SheetTitle>
           <SheetDescription className="sr-only">Cards My Kulsan proposes from this conversation. Nothing is shared until you validate it.</SheetDescription>
