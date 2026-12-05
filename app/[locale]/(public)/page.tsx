@@ -5,6 +5,7 @@ import { pageSeo } from "@/db/schema"
 import { PageRenderer } from "@/components/pages/page-renderer"
 import { HomeFallback } from "@/components/pages/home-fallback"
 import { buildPageMetadata } from "@/lib/seo/page-metadata"
+import { isOfflineDev } from "@/lib/dev/offline-mode"
 import type { Locale } from "@/app/[locale]/layout"
 
 // Was a static `metadata` export — always "Home" in English regardless of
@@ -21,6 +22,8 @@ import type { Locale } from "@/app/[locale]/layout"
  * existing sites keep working exactly as before until an editor opts in.
  */
 async function resolveHomePagePath(locale: string): Promise<string> {
+  if (isOfflineDev()) return "/"
+
   const row = await db.query.pageSeo.findFirst({
     where: and(eq(pageSeo.locale, locale), eq(pageSeo.isHomepage, true), eq(pageSeo.isActive, true)),
     columns: { pagePath: true },
@@ -28,15 +31,21 @@ async function resolveHomePagePath(locale: string): Promise<string> {
   return row?.pagePath ?? "/"
 }
 
+const homeMetadata = {
+  title: "The Company Brain",
+  description: "From individual intelligence to collective intelligence. Empower your people. Connect your knowledge. Orchestrate your organization.",
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  if (isOfflineDev()) return homeMetadata
+
   const { locale } = await params
   const pagePath = await resolveHomePagePath(locale)
   return buildPageMetadata({
     pagePath,
     locale: locale as Locale,
-    fallbackTitle: "Home",
-    fallbackDescription:
-      "NeoSaaS provides all the tools you need to build, launch, and scale your SaaS business. User management, billing, analytics, and more.",
+    fallbackTitle: homeMetadata.title,
+    fallbackDescription: homeMetadata.description,
   })
 }
 
@@ -48,7 +57,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     <PageRenderer
       pagePath={pagePath}
       locale={locale}
-      fallback={<HomeFallback locale={locale} />}
+      fallback={<HomeFallback />}
       // Charles (2026-07-15): NOT `className="container ..."` — every block
       // is already wrapped in a full-bleed `<section className="w-full ...">`
       // (components/layers/block-wrapper.tsx) specifically so a block like
