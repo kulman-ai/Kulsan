@@ -76,3 +76,6 @@ Thumbs.db
 *.ntvs*
 *.njsproj
 *.sln
+
+# Local personal key files, never commit
+*-cles-*.txt

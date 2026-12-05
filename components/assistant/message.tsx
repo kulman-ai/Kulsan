@@ -1,13 +1,25 @@
 "use client"
 
-import { Fragment } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
-import { Copy, FileText } from "lucide-react"
+import { ArrowRight, Check, Copy, FileText, Layers, RotateCcw, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
 import { SKILLS, formatSize } from "./mock-brain"
 import type { Attachment, Message, Source } from "./types"
+
+export function BrandMark({ className }: { className?: string }) {
+  return (
+    <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm", className)} aria-hidden>
+      <Sparkles className="h-3.5 w-3.5" />
+    </span>
+  )
+}
+
+function Caret() {
+  return <span className="ml-0.5 inline-block h-[1.1em] w-[2px] translate-y-[0.2em] animate-pulse bg-primary motion-reduce:animate-none" aria-hidden />
+}
 
 function renderInline(text: string, sources: Source[] | undefined, onCite: (id: number) => void): ReactNode[] {
   return text.split(/(\[\d+\])/g).map((part, i) => {
@@ -20,7 +32,8 @@ function renderInline(text: string, sources: Source[] | undefined, onCite: (id: 
         type="button"
         onClick={() => onCite(source.id)}
         title={`${source.title} · ${source.author}`}
-        className="mx-0.5 inline-flex h-4 min-w-4 cursor-pointer items-center justify-center rounded-sm bg-primary/15 px-1 align-[0.15em] font-mono text-[10px] font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-primary"
+        aria-label={`Source ${source.id}: ${source.title}`}
+        className="mx-0.5 inline-flex h-[18px] min-w-[18px] cursor-pointer items-center justify-center rounded-md bg-primary/15 px-1 align-[0.12em] font-mono text-[10px] font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
       >
         {source.id}
       </button>
@@ -28,22 +41,34 @@ function renderInline(text: string, sources: Source[] | undefined, onCite: (id: 
   })
 }
 
-function Prose({ text, sources, onCite }: { text: string; sources?: Source[]; onCite: (id: number) => void }) {
+function Prose({ text, sources, onCite, caret }: { text: string; sources?: Source[]; onCite: (id: number) => void; caret?: boolean }) {
+  const blocks = text.split("\n\n")
   return (
-    <div className="space-y-3 text-[15px] leading-7 text-foreground/90">
-      {text.split("\n\n").map((block, i) => {
+    <div className="space-y-4 text-[15px] leading-7 text-foreground">
+      {blocks.map((block, i) => {
+        const last = i === blocks.length - 1
         const lines = block.split("\n")
         const bullets = lines.filter((l) => l.startsWith("- "))
-        if (bullets.length === 0) return <p key={i}>{renderInline(block, sources, onCite)}</p>
+        if (bullets.length === 0) {
+          return (
+            <p key={i}>
+              {renderInline(block, sources, onCite)}
+              {caret && last && <Caret />}
+            </p>
+          )
+        }
         const intro = lines.find((l) => !l.startsWith("- "))
         return (
           <div key={i}>
             {intro && <p>{renderInline(intro, sources, onCite)}</p>}
-            <ul className="mt-1.5 space-y-1">
+            <ul className="mt-2 space-y-1.5">
               {bullets.map((b, j) => (
-                <li key={j} className="flex gap-2.5">
-                  <span className="mt-[11px] h-1 w-1 shrink-0 rounded-full bg-primary" />
-                  <span>{renderInline(b.slice(2), sources, onCite)}</span>
+                <li key={j} className="flex gap-3">
+                  <span className="mt-[11px] h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
+                  <span>
+                    {renderInline(b.slice(2), sources, onCite)}
+                    {caret && last && j === bullets.length - 1 && <Caret />}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -60,70 +85,143 @@ export function AttachmentList({ attachments, className }: { attachments: Attach
   return (
     <div className={cn("flex flex-wrap gap-2", className)}>
       {images.map((a) => (
-        <a key={a.id} href={a.previewUrl} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-primary">
+        <a
+          key={a.id}
+          href={a.previewUrl}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Open ${a.name}`}
+          className="block cursor-pointer overflow-hidden rounded-xl border border-border shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
           {/* Local object URL: next/image cannot optimise blob: sources. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={a.previewUrl} alt={a.name} className="h-28 w-28 object-cover" />
+          <img src={a.previewUrl} alt={a.name} className="h-20 w-20 object-cover" />
         </a>
       ))}
       {files.map((a) => (
-        <span key={a.id} className="inline-flex max-w-60 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm">
-          <FileText className="h-4 w-4 shrink-0 text-primary" />
-          <span className="truncate">{a.name}</span>
-          <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{formatSize(a.size)}</span>
+        <span key={a.id} className="inline-flex max-w-60 items-center gap-2.5 rounded-xl border border-border bg-background py-1.5 pl-1.5 pr-3 text-sm shadow-xs">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+            <FileText className="h-4 w-4 text-primary" />
+          </span>
+          <span className="flex min-w-0 flex-col leading-tight">
+            <span className="truncate font-medium">{a.name}</span>
+            <span className="font-mono text-[10px] text-muted-foreground">{formatSize(a.size)}</span>
+          </span>
         </span>
       ))}
     </div>
   )
 }
 
-export function AssistantMessage({ message, streaming, highlighted, onCite }: {
+export function AssistantMessage({ message, streaming, isLast, highlighted, onCite, cardTitle, cardShared, feedCount, onOpenFeed, onOpenCard, onRetry }: {
   message: Message
   streaming: boolean
+  isLast: boolean
   highlighted: number | null
   onCite: (id: number) => void
+  /** Title of the card this answer created or completed, when it still exists. */
+  cardTitle?: string
+  cardShared?: boolean
+  feedCount?: number
+  onOpenFeed?: () => void
+  onOpenCard?: () => void
+  onRetry?: () => void
 }) {
   const done = message.shown >= message.text.length
+  const [copied, setCopied] = useState(false)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => () => {
+    if (copiedTimer.current) clearTimeout(copiedTimer.current)
+  }, [])
 
   const copy = async () => {
-    await navigator.clipboard.writeText(message.text.replace(/\s?\[\d+\]/g, ""))
-    notify.success("Answer copied.")
+    try {
+      await navigator.clipboard.writeText(message.text.replace(/\s?\[\d+\]/g, ""))
+      setCopied(true)
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+      copiedTimer.current = setTimeout(() => setCopied(false), 1500)
+    } catch {
+      notify.error("Could not copy the answer.")
+    }
   }
 
   return (
-    <article className="group animate-in fade-in slide-in-from-bottom-1 duration-300">
-      {message.followUp && done && (
-        <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.14em] text-primary">Question for you</p>
-      )}
-      <Prose text={message.text.slice(0, message.shown)} sources={message.sources} onCite={onCite} />
-      {streaming && <span className="ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 animate-pulse bg-primary" aria-hidden />}
+    <article className="group flex gap-3 animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none sm:gap-4">
+      <BrandMark className="mt-0.5" />
+      <div className="min-w-0 flex-1">
+        {message.followUp && done && (
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
+            Question for you
+          </p>
+        )}
+        <Prose text={message.text.slice(0, message.shown)} sources={message.sources} onCite={onCite} caret={streaming} />
 
-      {done && message.sources && message.sources.length > 0 && (
-        <ol className="mt-4 space-y-1 border-l-2 border-border pl-3">
-          {message.sources.map((s) => (
-            <li
-              key={s.id}
-              className={cn(
-                "flex items-baseline gap-2 rounded-sm font-mono text-xs text-muted-foreground transition-colors",
-                highlighted === s.id && "bg-primary/10 text-foreground",
-              )}
-            >
-              <span className="font-semibold text-primary">{s.id}</span>
-              <span className="text-foreground/80">{s.title}</span>
-              <span>· {s.author}</span>
-            </li>
-          ))}
-        </ol>
-      )}
+        {done && message.sources && message.sources.length > 0 && (
+          <ol className="mt-4 flex flex-wrap gap-1.5" aria-label="Sources">
+            {message.sources.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() => onCite(s.id)}
+                  className={cn(
+                    "inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary",
+                    highlighted === s.id && "border-primary/50 bg-primary/10 text-foreground",
+                  )}
+                >
+                  <span className="font-mono font-semibold text-primary">{s.id}</span>
+                  <span className="truncate">{s.title}</span>
+                  <span className="shrink-0 opacity-70">· {s.author}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
 
-      {done && (
-        <div className="mt-2 flex h-7 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" onClick={copy}>
-            <Copy className="h-3.5 w-3.5" />
-            Copy
-          </Button>
-        </div>
-      )}
+        {done && cardTitle && onOpenCard && (
+          <button
+            type="button"
+            onClick={onOpenCard}
+            title={cardTitle}
+            className="mt-3 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 py-1 pl-2 pr-2.5 text-xs text-foreground/80 transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary animate-in fade-in duration-300 motion-reduce:animate-none"
+          >
+            <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span className="truncate">{cardShared ? "Shared with your company" : "Added to your cards to review"}</span>
+            <ArrowRight className="h-3 w-3 shrink-0" aria-hidden />
+          </button>
+        )}
+
+        {done && !cardTitle && feedCount && onOpenFeed ? (
+          <button
+            type="button"
+            onClick={onOpenFeed}
+            className="mt-3 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background py-1 pl-2 pr-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary animate-in fade-in duration-300 motion-reduce:animate-none"
+          >
+            <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span className="truncate">{feedCount === 1 ? "1 item added to the panel" : `${feedCount} items added to the panel`}</span>
+            <ArrowRight className="h-3 w-3 shrink-0" aria-hidden />
+          </button>
+        ) : null}
+
+        {done && (
+          <div
+            className={cn(
+              "-ml-2 mt-2 flex h-8 items-center gap-0.5 transition-opacity",
+              isLast ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100",
+            )}
+          >
+            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" onClick={copy} aria-label={copied ? "Copied" : "Copy answer"} title="Copy">
+              {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
+            </Button>
+            {onRetry && (
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" onClick={onRetry} aria-label="Retry this answer" title="Retry">
+                <RotateCcw className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
     </article>
   )
 }
@@ -131,19 +229,19 @@ export function AssistantMessage({ message, streaming, highlighted, onCite }: {
 export function UserMessage({ message }: { message: Message }) {
   const skill = SKILLS.find((s) => s.id === message.skill)
   return (
-    <div className="flex flex-col items-end gap-2 animate-in fade-in slide-in-from-bottom-1 duration-200">
+    <div className="flex flex-col items-end gap-2 animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
       {message.attachments && message.attachments.length > 0 && (
-        <AttachmentList attachments={message.attachments} className="max-w-[85%] justify-end" />
+        <AttachmentList attachments={message.attachments} className="max-w-[80%] justify-end" />
       )}
       {(message.text || skill) && (
-        <div className="max-w-[85%] rounded-lg border border-border bg-muted/60 px-4 py-2.5 text-[15px] leading-6">
+        <div className="max-w-[80%] rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-[15px] leading-7 text-secondary-foreground">
           {skill && (
-            <span className="mb-1 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-primary">
+            <span className="mb-0.5 flex items-center gap-1.5 text-xs font-medium text-primary">
               <skill.icon className="h-3 w-3" />
               {skill.name}
             </span>
           )}
-          {message.text && <p className="whitespace-pre-wrap">{message.text}</p>}
+          {message.text && <p className="whitespace-pre-wrap break-words">{message.text}</p>}
         </div>
       )}
     </div>
