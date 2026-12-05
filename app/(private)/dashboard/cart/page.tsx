@@ -202,12 +202,9 @@ export default function CartPage() {
             <div className="text-center">
               <ShoppingCart className="h-16 w-16 mx-auto mb-4 text-muted-foreground opacity-50" />
               <h3 className="text-xl font-semibold mb-2">Your cart is empty</h3>
-              <p className="text-muted-foreground mb-6">
-                Add products to start shopping
-              </p>
               <Button asChild>
                 <Link href="/dashboard">
-                  Discover our products
+                  Back to My Kulsan
                 </Link>
               </Button>
             </div>
@@ -319,10 +316,9 @@ export default function CartPage() {
               </Card>
             ))}
 
-            {/* Continue Shopping */}
             <Button variant="outline" asChild className="w-full">
               <Link href="/dashboard">
-                Continue shopping
+                Back to My Kulsan
               </Link>
             </Button>
           </div>

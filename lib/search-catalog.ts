@@ -73,12 +73,12 @@ export const frontendPages: SearchElement[] = [
  */
 export const dashboardPages: SearchElement[] = [
   {
-    name: "Main Dashboard",
-    path: "/dashboard",
+    name: "My Kulsan",
+    path: "/dashboard/assistant",
     category: "Navigation",
     section: "dashboard",
-    keywords: ["home", "main", "dashboard"],
-    description: "Main dashboard",
+    keywords: ["home", "main", "dashboard", "assistant", "chat", "ai", "kulsan", "knowledge"],
+    description: "Chat with your personal assistant",
     requiresAuth: true
   },
   {
@@ -97,15 +97,6 @@ export const dashboardPages: SearchElement[] = [
     section: "dashboard",
     keywords: ["profile", "user", "settings"],
     description: "Manage my profile",
-    requiresAuth: true
-  },
-  {
-    name: "My Kulsan",
-    path: "/dashboard/assistant",
-    category: "Account",
-    section: "dashboard",
-    keywords: ["assistant", "chat", "ai", "kulsan", "knowledge"],
-    description: "Chat with your personal assistant",
     requiresAuth: true
   },
   {
