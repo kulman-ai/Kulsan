@@ -136,6 +136,12 @@ export async function syncProductToStripe(productId: string): Promise<ProductSyn
       return result
     }
 
+    if (product.paymentType === "custom") {
+      result.success = true
+      result.pricesSkipped.push("custom_pricing")
+      return result
+    }
+
     // Skip free products — no Stripe Product needed
     if (isFreeProduct(product)) {
       result.success = true
@@ -533,6 +539,7 @@ export async function syncUnsyncedProducts(): Promise<void> {
       .where(eq(products.isFree, false))
 
     const needsSync = allProducts.filter((p) => {
+      if (p.paymentType === "custom") return false
       // No Stripe Product created yet
       if (!p.stripeProductId) return true
       // one_time product with a positive price but no Stripe Price

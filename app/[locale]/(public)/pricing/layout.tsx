@@ -33,7 +33,7 @@ export default async function PricingLayout({
             // The offline-dev mock product shape (isOfflineDev()) omits a
             // few optional fields getProducts' real DB path always has —
             // harmless here since all three are optional in the builder.
-            products: products.map((p) => {
+            products: products.filter((p) => !("paymentType" in p) || p.paymentType !== "custom").map((p) => {
               const product = p as typeof p & { imageUrl?: string; isFree?: boolean; paymentType?: string }
               return {
                 title: product.title,

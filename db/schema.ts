@@ -1398,7 +1398,8 @@ export const products = pgTable("products", {
   // 'one_time' = paiement ponctuel unique
   // 'hourly' = paiement à l'heure (affichage seulement, facturation ultérieure)
   // 'subscription' = abonnement récurrent (hebdomadaire, mensuel, annuel)
-  paymentType: text("payment_type").default("one_time"), // 'one_time' | 'hourly' | 'subscription'
+  paymentType: text("payment_type").default("one_time"), // 'one_time' | 'hourly' | 'subscription' | 'custom'
+  contactUrl: text("contact_url"), // Destination for custom pricing enquiries
 
   // Subscription Pricing Fields (only when paymentType = 'subscription')
   subscriptionPriceWeekly: integer("subscription_price_weekly"), // Weekly price in cents

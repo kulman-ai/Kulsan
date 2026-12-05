@@ -1,6 +1,6 @@
 "use client"
 
-import { isFreeProduct } from "@/lib/product-pricing"
+import { getQuoteContactUrl, isFreeProduct } from "@/lib/product-pricing"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useLocale } from "@/lib/i18n/use-locale"
@@ -103,6 +103,7 @@ export default function PricingPage() {
   const formatPrice = (product: any) => {
     const currency = product.currency === 'USD' ? '$' : '€'
 
+    if (product.paymentType === "custom") return { price: t.custom, suffix: "", paymentLabel: "" }
     if (isFreeProduct(product)) {
       return { price: t.free, suffix: "", paymentLabel: "" }
     }
@@ -179,6 +180,8 @@ export default function PricingPage() {
       {products.length > 0 ? (
         <div className="mx-auto mt-16 grid max-w-6xl gap-8 md:grid-cols-2 lg:grid-cols-3">
           {products.map((product) => {
+            const isCustom = product.paymentType === "custom"
+            const quoteUrl = isCustom ? getQuoteContactUrl(product.contactUrl) : null
             const features = getProductFeatures(product)
             const { price, suffix, paymentLabel } = formatPrice(product)
 
@@ -195,7 +198,7 @@ export default function PricingPage() {
                   </div>
                 )}
 
-                {isFreeProduct(product) && (
+                {!isCustom && isFreeProduct(product) && (
                   <div className="absolute -top-4 right-4">
                     <Badge className="bg-brand text-white">{t.free}</Badge>
                   </div>
@@ -259,24 +262,32 @@ export default function PricingPage() {
 
                   {/* Purchase button - always at bottom */}
                   <div className="mt-auto">
-                    <Button
-                      className={`w-full ${
-                        product.isFeatured
-                          ? 'bg-[#22C55E] hover:bg-[#22C55E]/90'
-                          : 'bg-brand hover:bg-[#B26B27]'
-                      }`}
-                      onClick={() => handlePurchase(product.id)}
-                      disabled={isLoading === product.id}
-                    >
-                      {isLoading === product.id ? (
-                        <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          {t.loading}
-                        </>
-                      ) : (
-                        getButtonText(product)
-                      )}
-                    </Button>
+                    {isCustom ? (
+                      quoteUrl && (
+                        <Button asChild className="w-full">
+                          <a href={quoteUrl}>{t.requestQuote}</a>
+                        </Button>
+                      )
+                    ) : (
+                      <Button
+                        className={`w-full ${
+                          product.isFeatured
+                            ? 'bg-[#22C55E] hover:bg-[#22C55E]/90'
+                            : 'bg-brand hover:bg-[#B26B27]'
+                        }`}
+                        onClick={() => handlePurchase(product.id)}
+                        disabled={isLoading === product.id}
+                      >
+                        {isLoading === product.id ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            {t.loading}
+                          </>
+                        ) : (
+                          getButtonText(product)
+                        )}
+                      </Button>
+                    )}
                   </div>
                 </CardContent>
               </Card>

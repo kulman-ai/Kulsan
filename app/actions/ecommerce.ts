@@ -1,6 +1,6 @@
 'use server'
 
-import { isFreeProduct, productUnitPrice } from "@/lib/product-pricing"
+import { getQuoteContactUrl, isFreeProduct, productUnitPrice } from "@/lib/product-pricing"
 import { db } from "@/db"
 import { products, carts, cartItems, orders, orderItems, appointments, outlookIntegrations, users, subscriptions } from "@/db/schema"
 import { eq, and, desc, asc, isNull } from "drizzle-orm"
@@ -194,6 +194,34 @@ export async function upsertProduct(data: any) {
       })
     }
 
+    const pricingFields = ["price", "hourlyRate", "isFree", "vatRateId", "contactUrl",
+      "subscriptionPriceWeekly", "subscriptionPriceMonthly", "subscriptionPriceYearly"]
+    const existingPricing = data.id && data.paymentType === undefined && pricingFields.some((field) => data[field] !== undefined)
+      ? await db.query.products.findFirst({
+          where: eq(products.id, data.id),
+          columns: { paymentType: true, contactUrl: true },
+        })
+      : undefined
+
+    if ((data.paymentType ?? existingPricing?.paymentType) === "custom") {
+      const contactUrl = getQuoteContactUrl(data.contactUrl === undefined ? existingPricing?.contactUrl : data.contactUrl)
+      if (!contactUrl) return { success: false, error: "Enter a valid contact URL for custom pricing" }
+      data = {
+        ...data,
+        paymentType: "custom",
+        contactUrl,
+        price: 0,
+        isFree: false,
+        hourlyRate: null,
+        vatRateId: null,
+        subscriptionPriceWeekly: null,
+        subscriptionPriceMonthly: null,
+        subscriptionPriceYearly: null,
+      }
+    } else if (data.paymentType !== undefined) {
+      data = { ...data, contactUrl: null }
+    }
+
     const amounts = [data.price, data.hourlyRate, data.subscriptionPriceWeekly, data.subscriptionPriceMonthly, data.subscriptionPriceYearly]
     if (amounts.some((amount) => amount != null && (!Number.isSafeInteger(amount) || amount < 0))) {
       return { success: false, error: "Prices must be non-negative whole cents" }
@@ -248,6 +276,7 @@ export async function upsertProduct(data: any) {
 
       // v5.0 - Payment type fields
       if (data.paymentType !== undefined) updateData.paymentType = data.paymentType
+      if (data.contactUrl !== undefined) updateData.contactUrl = data.contactUrl
       if (data.subscriptionPriceWeekly !== undefined) updateData.subscriptionPriceWeekly = data.subscriptionPriceWeekly
       if (data.subscriptionPriceMonthly !== undefined) updateData.subscriptionPriceMonthly = data.subscriptionPriceMonthly
       if (data.subscriptionPriceYearly !== undefined) updateData.subscriptionPriceYearly = data.subscriptionPriceYearly
@@ -317,6 +346,7 @@ export async function upsertProduct(data: any) {
         outlookEventTypeId: data.outlookEventTypeId,
         // v5.0 - Payment type fields
         paymentType: data.paymentType || 'one_time',
+        contactUrl: data.contactUrl ?? null,
         subscriptionPriceWeekly: data.subscriptionPriceWeekly,
         subscriptionPriceMonthly: data.subscriptionPriceMonthly,
         subscriptionPriceYearly: data.subscriptionPriceYearly,
@@ -493,6 +523,9 @@ export async function addToCart(productId: string, quantity: number = 1) {
     if (!product) {
       console.error('[addToCart] ❌ Product not found', { productId })
       return { success: false, error: "Product not found" }
+    }
+    if (product.paymentType === "custom") {
+      return { success: false, error: "This product is available by quote only" }
     }
     console.log('[addToCart] ✅ Product found', { id: product.id, title: product.title })
 
@@ -825,6 +858,10 @@ export async function processCheckout(
     if (cart.items.length === 0) {
       console.error('[processCheckout] ❌ Cart is empty', { cartId })
       return { success: false, error: "Cart is empty" }
+    }
+
+    if (cart.items.some((item) => item.product.paymentType === "custom")) {
+      return { success: false, error: "Remove quote-only products from your cart before checking out" }
     }
 
     console.log('[processCheckout] ✅ Cart loaded', {

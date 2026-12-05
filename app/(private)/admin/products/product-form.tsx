@@ -1,5 +1,7 @@
 "use client"
 
+import { getPricingMode, getQuoteContactUrl, type PricingMode } from "@/lib/product-pricing"
+import { PricingModeFields } from "./pricing-mode-fields"
 import { useConfirm } from "@/hooks/use-confirm"
 import { useState, useRef, useEffect } from "react"
 import { useRouter } from "next/navigation"
@@ -17,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { notify } from "@/lib/notify"
-import { ArrowLeft, Upload, X, ImageIcon, Package, Monitor, Calendar, Box, Ticket, Plus, Check, Copy, Trash, Gift, Download, Key, FileText, Repeat, Clock, CreditCard } from "lucide-react"
+import { ArrowLeft, Upload, X, ImageIcon, Package, Monitor, Calendar, Box, Ticket, Plus, Check, Copy, Trash, Download, Key, FileText, Repeat, Clock, CreditCard } from "lucide-react"
 import Link from "next/link"
 import * as Icons from "lucide-react"
 import Image from "next/image"
@@ -50,6 +52,7 @@ interface ProductFormProps {
     vatRateId?: string | null
     // New fields v3.0
     isFree?: boolean
+    contactUrl?: string | null
     digitalDeliveryType?: string | null
     licenseKey?: string | null
     licenseInstructions?: string | null
@@ -131,7 +134,8 @@ export function ProductForm({ initialData, products = [], vatRates }: ProductFor
     isPublished: initialData?.isPublished || false,
     isFeatured: (initialData as any)?.isFeatured || false,
     // Free option - any product type can be free
-    isFree: initialData?.isFree || false,
+    pricingMode: initialData ? getPricingMode(initialData) : ('fixed' as PricingMode),
+    contactUrl: initialData?.contactUrl ?? '',
     // Digital product fields
     // Infer delivery type from existing data if not explicitly set
     digitalDeliveryType: initialData?.digitalDeliveryType || (
@@ -160,7 +164,7 @@ export function ProductForm({ initialData, products = [], vatRates }: ProductFor
     outlookEventTypeId: initialData?.outlookEventTypeId || "",
     hourlyRate: (initialData as any)?.hourlyRate ? ((initialData as any).hourlyRate / 100).toString() : "",
     // Payment type fields v5.0
-    paymentType: initialData?.paymentType || "one_time",
+    paymentType: initialData?.paymentType === "custom" ? "one_time" : initialData?.paymentType || "one_time",
     subscriptionPriceWeekly: initialData?.subscriptionPriceWeekly ? (initialData.subscriptionPriceWeekly / 100).toString() : "",
     subscriptionPriceMonthly: initialData?.subscriptionPriceMonthly ? (initialData.subscriptionPriceMonthly / 100).toString() : "",
     subscriptionPriceYearly: initialData?.subscriptionPriceYearly ? (initialData.subscriptionPriceYearly / 100).toString() : "",
@@ -237,7 +241,7 @@ export function ProductForm({ initialData, products = [], vatRates }: ProductFor
   }
 
   // Check if product requires payment (not free and has price logic)
-  const requiresPayment = !formData.isFree && (
+  const requiresPayment = formData.pricingMode === 'fixed' && (
     formData.type === 'physical' ||
     formData.type === 'digital' ||
     formData.type === 'standard' ||
@@ -328,8 +332,14 @@ export function ProductForm({ initialData, products = [], vatRates }: ProductFor
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     
+    const contactUrl = getQuoteContactUrl(formData.contactUrl)
+    if (formData.pricingMode === 'custom' && !contactUrl) {
+      notify.error('Enter a valid contact URL for custom pricing')
+      return
+    }
+
     // Validation: if subscription, at least one recurrence must be enabled
-    if (formData.paymentType === 'subscription') {
+    if (formData.pricingMode === 'fixed' && formData.paymentType === 'subscription') {
       if (!enabledRecurrences.weekly && !enabledRecurrences.monthly && !enabledRecurrences.yearly) {
         notify.error("Veuillez sélectionner au moins une période d'abonnement")
         return
@@ -360,7 +370,7 @@ export function ProductForm({ initialData, products = [], vatRates }: ProductFor
 
       // Price handling based on type and free status
       let price = 0
-      if (!formData.isFree && requiresPayment) {
+      if (requiresPayment) {
         price = Math.round(parseFloat(formData.price || "0") * 100)
       }
 
@@ -384,7 +394,8 @@ export function ProductForm({ initialData, products = [], vatRates }: ProductFor
         type: formData.type,
         isPublished: formData.isPublished,
         isFeatured: formData.isFeatured,
-        isFree: formData.isFree,
+        isFree: formData.pricingMode === 'free',
+        contactUrl: formData.pricingMode === 'custom' ? contactUrl : null,
         // Digital product fields
         digitalDeliveryType: formData.type === 'digital' ? formData.digitalDeliveryType : null,
         fileUrl: formData.type === 'digital' && (formData.digitalDeliveryType === 'url' || formData.digitalDeliveryType === 'both') ? formData.fileUrl : null,
@@ -400,12 +411,12 @@ export function ProductForm({ initialData, products = [], vatRates }: ProductFor
         appointmentMode: formData.type === 'consulting' ? formData.appointmentMode : null,
         appointmentDuration: formData.type === 'consulting' && formData.appointmentDuration ? parseInt(formData.appointmentDuration) : null,
         outlookEventTypeId: formData.type === 'consulting' ? formData.outlookEventTypeId : null,
-        hourlyRate: formData.type === 'consulting' && formData.hourlyRate ? Math.round(parseFloat(formData.hourlyRate) * 100) : null,
+        hourlyRate: formData.pricingMode === 'fixed' && formData.type === 'consulting' && formData.hourlyRate ? Math.round(parseFloat(formData.hourlyRate) * 100) : null,
         // Payment type fields v5.0
-        paymentType: (formData.type === 'digital' || formData.type === 'appointment') ? formData.paymentType : 'one_time',
-        subscriptionPriceWeekly: formData.paymentType === 'subscription' && enabledRecurrences.weekly && formData.subscriptionPriceWeekly ? Math.round(parseFloat(formData.subscriptionPriceWeekly) * 100) : null,
-        subscriptionPriceMonthly: formData.paymentType === 'subscription' && enabledRecurrences.monthly && formData.subscriptionPriceMonthly ? Math.round(parseFloat(formData.subscriptionPriceMonthly) * 100) : null,
-        subscriptionPriceYearly: formData.paymentType === 'subscription' && enabledRecurrences.yearly && formData.subscriptionPriceYearly ? Math.round(parseFloat(formData.subscriptionPriceYearly) * 100) : null,
+        paymentType: formData.pricingMode === 'custom' ? 'custom' : formData.pricingMode === 'fixed' && (formData.type === 'digital' || formData.type === 'appointment') ? formData.paymentType : 'one_time',
+        subscriptionPriceWeekly: formData.pricingMode === 'fixed' && formData.paymentType === 'subscription' && enabledRecurrences.weekly && formData.subscriptionPriceWeekly ? Math.round(parseFloat(formData.subscriptionPriceWeekly) * 100) : null,
+        subscriptionPriceMonthly: formData.pricingMode === 'fixed' && formData.paymentType === 'subscription' && enabledRecurrences.monthly && formData.subscriptionPriceMonthly ? Math.round(parseFloat(formData.subscriptionPriceMonthly) * 100) : null,
+        subscriptionPriceYearly: formData.pricingMode === 'fixed' && formData.paymentType === 'subscription' && enabledRecurrences.yearly && formData.subscriptionPriceYearly ? Math.round(parseFloat(formData.subscriptionPriceYearly) * 100) : null,
         // Common fields
         icon: formData.icon,
         features: features,
@@ -678,23 +689,12 @@ export function ProductForm({ initialData, products = [], vatRates }: ProductFor
             <p className="text-xs text-blue-500 mt-1">Current type: <strong>{formData.type}</strong></p>
           </div>
 
-          {/* Free Product Checkbox - Available for all types */}
-          <div className="flex items-center space-x-2 pt-2 border-t">
-            <Switch
-              id="isFree"
-              checked={formData.isFree}
-              onCheckedChange={(checked) => setFormData({ ...formData, isFree: checked })}
-            />
-            <Label htmlFor="isFree" className="flex items-center gap-2">
-              <Gift className="h-4 w-4 text-amber-500" />
-              Free Product (no payment required)
-            </Label>
-          </div>
-          {formData.isFree && (
-            <p className="text-xs text-amber-600 bg-amber-50 dark:bg-amber-950/20 p-2 rounded">
-              This product will be available for free. No payment will be collected.
-            </p>
-          )}
+          <PricingModeFields
+            mode={formData.pricingMode}
+            contactUrl={formData.contactUrl}
+            onModeChange={(pricingMode) => setFormData({ ...formData, pricingMode })}
+            onContactUrlChange={(contactUrl) => setFormData({ ...formData, contactUrl })}
+          />
         </div>
 
         {/* Physical Product Configuration */}
@@ -960,7 +960,7 @@ export function ProductForm({ initialData, products = [], vatRates }: ProductFor
               </p>
             </div>
 
-            {formData.appointmentMode === 'hourly' && (
+            {formData.pricingMode === 'fixed' && formData.appointmentMode === 'hourly' && (
               <div className="space-y-2">
                 <Label htmlFor="hourlyRate">Hourly Rate (for display only)</Label>
                 <Input
@@ -1012,7 +1012,7 @@ export function ProductForm({ initialData, products = [], vatRates }: ProductFor
         )}
 
         {/* Payment Type Section - For digital and appointment types only */}
-        {(formData.type === 'digital' || formData.type === 'appointment') && (
+        {formData.pricingMode === 'fixed' && (formData.type === 'digital' || formData.type === 'appointment') && (
           <div className="space-y-4 border p-4 rounded-md bg-emerald-50 dark:bg-emerald-950/20">
             <h3 className="font-medium flex items-center gap-2">
               <CreditCard className="h-4 w-4" />
