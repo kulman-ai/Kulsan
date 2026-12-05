@@ -20,7 +20,6 @@ import {
   Rocket,
   Headphones,
   Layers,
-  LayoutGrid,
   Plug,
   Sparkles,
   FolderOpen,
@@ -35,13 +34,6 @@ import { notify } from "@/lib/notify"
 import { useUser } from "@/lib/contexts/user-context"
 import { usePlatformConfig } from "@/contexts/platform-config-context"
 import { BrandMark } from "@/components/common/brand-mark"
-
-/** Product catalog — client home (/dashboard) */
-const catalogueItem = {
-  name: "Catalog",
-  href: "/dashboard",
-  icon: LayoutGrid,
-}
 
 const assistantItem = {
   name: "My Kulsan",
@@ -239,7 +231,6 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
   }
 
   const serviceItems: NavItem[] = [
-    catalogueItem,
     assistantItem,
     { name: "Document", href: "/dashboard/documents", icon: FolderOpen },
     connectorsItem,
@@ -257,7 +248,7 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
         )}
       >
         <div className={cn("flex h-16 items-center border-b", isCollapsed ? "px-3 justify-center" : "px-6")}>
-          <Link href="/dashboard" className="flex items-center gap-2" onClick={handleLinkClick}>
+          <Link href={assistantItem.href} className="flex items-center gap-2" onClick={handleLinkClick}>
             <BrandMark siteName={siteName} siteNameStyle={siteNameStyle} siteNameHtml={siteNameHtml} logo={logo} showLogo={showLogoInHeader} showSiteName={showSiteNameInHeader} />
           </Link>
           <div className={cn("ml-auto flex items-center", isCollapsed && "hidden")}>
@@ -269,7 +260,7 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
           </div>
         </div>
 
-        {/* Service area — catalog */}
+        {/* Service navigation */}
         <nav className={cn("flex-1 space-y-1 overflow-y-auto", isCollapsed ? "p-2" : "p-4")}>
           {!isCollapsed && (
             <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">

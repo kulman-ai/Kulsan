@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { usePageTitle } from "@/hooks/use-page-title"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
+import { ImpersonationBanner } from "@/components/admin/impersonation-banner"
 import { CardPanel } from "@/components/assistant/card-panel"
 import { Composer } from "@/components/assistant/composer"
 import { AssistantMessage, UserMessage } from "@/components/assistant/message"
@@ -193,6 +194,9 @@ export default function AssistantPage() {
       style={height ? { height } : undefined}
       className="-m-4 flex h-[calc(100dvh-4rem)] flex-col sm:-m-6 lg:-m-8"
     >
+      <div className="px-4 md:px-6">
+        <ImpersonationBanner />
+      </div>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-6">
         <div className="flex items-baseline gap-3">
           <h1 className="text-xl font-semibold tracking-tight">My Kulsan</h1>

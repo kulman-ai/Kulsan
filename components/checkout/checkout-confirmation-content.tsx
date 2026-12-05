@@ -573,12 +573,6 @@ export function CheckoutConfirmationContent({
                       Back to Dashboard
                     </Button>
                   </Link>
-                  <Link href="/dashboard" className="flex-1">
-                    <Button variant="outline" className="w-full" size="lg">
-                      <ShoppingBag className="w-4 h-4 mr-2" />
-                      Continue Shopping
-                    </Button>
-                  </Link>
                 </div>
               </CardContent>
             </Card>
