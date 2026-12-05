@@ -73,7 +73,7 @@ export function SiteHeader({ user, headerConfig, alternatePaths }: SiteHeaderPro
     <header className="sticky top-0 z-40 w-full border-b bg-background">
       <div className="container flex h-16 items-center space-x-4 sm:justify-between sm:space-x-0">
         <div className="flex items-center gap-2">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href={`/${locale}`} className="flex items-center gap-2">
             {showLogo && (
               <Image src={logoSrc} alt={siteName} width={32} height={32} className="rounded" />
             )}

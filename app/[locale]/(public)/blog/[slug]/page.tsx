@@ -6,7 +6,7 @@ import { blogPosts, pageLayers } from "@/db/schema"
 import { BlockRenderer } from "@/components/layers/block-renderer"
 import { buildPageTemplateContext, interpolateTemplateString } from "@/lib/pages/template-variables"
 import { getPlatformConfig } from "@/lib/config"
-import { LOCALES } from "@/app/[locale]/layout"
+import { getAlternatePagePaths } from "@/app/actions/site-nav"
 import { injectHeadingIds, extractHeadings, splitAfterFirstParagraph } from "@/lib/blog/toc"
 import { TableOfContents } from "@/components/blog/table-of-contents"
 import { ShareButtons } from "@/components/blog/share-buttons"
@@ -21,9 +21,9 @@ import { buildBlogPostingJsonLd } from "@/lib/seo/structured-data"
 // never replace it" rule as buildPageMetadata (lib/seo/page-metadata.ts) —
 // separate here since blog_posts already has its own columns for this,
 // not page_seo.
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const { slug } = await params
-  const post = await db.query.blogPosts.findFirst({ where: eq(blogPosts.slug, slug) })
+export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }): Promise<Metadata> {
+  const { locale, slug } = await params
+  const post = await db.query.blogPosts.findFirst({ where: and(eq(blogPosts.slug, slug), eq(blogPosts.locale, locale), eq(blogPosts.isActive, true)) })
   if (!post || !post.isActive) return {}
 
   const config = await getPlatformConfig()
@@ -34,8 +34,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   // Same title.template bypass as buildPageMetadata (lib/seo/page-metadata.ts).
   const titleField = post.includeSiteNameInTitle === false ? { absolute: title } : title
 
-  const languages: Record<string, string> = {}
-  for (const l of LOCALES) languages[l] = `/${l}/blog/${slug}`
+  const paths = await getAlternatePagePaths(`/blog/${slug}`, locale)
+  const languages = Object.fromEntries(
+    Object.entries(paths ?? { [locale]: `/blog/${slug}` }).map(([language, path]) => [language, `/${language}${path}`]),
+  )
 
   return {
     title: titleField,
@@ -48,6 +50,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       description,
       images: image ? [{ url: image }] : undefined,
       siteName: config.siteName,
+      locale,
     },
     twitter: {
       card: "summary_large_image",
@@ -67,7 +70,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
  */
 export default async function BlogPostPage({ params }: { params: Promise<{ locale: string; slug: string }> }) {
   const { locale, slug } = await params
-  const post = await db.query.blogPosts.findFirst({ where: eq(blogPosts.slug, slug) })
+  const post = await db.query.blogPosts.findFirst({ where: and(eq(blogPosts.slug, slug), eq(blogPosts.locale, locale), eq(blogPosts.isActive, true)) })
 
   if (!post || !post.isActive) notFound()
 
@@ -121,7 +124,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ local
             // eslint-disable-next-line @next/next/no-img-element
             <img src={post.coverImageUrl} alt="" className="mt-4 mb-4 aspect-video w-full rounded-xl object-cover" />
           )}
-          <ShareButtons url={canonicalUrl} title={post.title} />
+          <ShareButtons url={canonicalUrl} title={post.title} locale={locale} />
           {post.authorName && <AuthorBox name={post.authorName} bio={post.authorBio} avatarUrl={post.authorAvatarUrl} />}
         </>
       )}

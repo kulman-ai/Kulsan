@@ -1,14 +1,16 @@
+import { getSiteDictionary } from "@/lib/i18n/site-dictionary"
+import { buildPageMetadata } from "@/lib/seo/page-metadata"
+import type { Locale } from "@/app/[locale]/layout"
 import { JsonLd } from "@/components/seo/json-ld"
 import { buildProductListJsonLd } from "@/lib/seo/structured-data"
 import { getProducts } from "@/app/actions/ecommerce"
 import { getPlatformConfig } from "@/lib/config"
 
-export const metadata = {
-  title: "Pricing",
-  description: "Choose the plan that fits your needs. Download NeoSaaS for free or let our experts help you with professional services.",
-  keywords: ["pricing", "plans", "subscription", "free", "download"],
+export async function generateMetadata({ params }: { params: Promise<{ locale: Locale }> }) {
+  const { locale } = await params
+  const { pricing } = getSiteDictionary(locale)
+  return buildPageMetadata({ pagePath: "/pricing", locale, fallbackTitle: pricing.title, fallbackDescription: pricing.description })
 }
-
 // Server-rendered, separate from the client pricing page's own fetch (that
 // one drives the interactive purchase flow) — this only needs to exist
 // once, at request time, for the JSON-LD crawlers actually read. Same data

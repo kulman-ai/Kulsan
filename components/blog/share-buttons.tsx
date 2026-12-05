@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Twitter, Facebook, Linkedin, Link as LinkIcon, Check } from "lucide-react"
+import { getSiteDictionary } from "@/lib/i18n/site-dictionary"
 import { Button } from "@/components/ui/button"
 
 /**
@@ -12,7 +13,8 @@ import { Button } from "@/components/ui/button"
  * LinkedIn's own share-intent endpoints with THIS article's url+title, never
  * at the site's profile pages.
  */
-export function ShareButtons({ url, title }: { url: string; title: string }) {
+export function ShareButtons({ url, title, locale }: { url: string; title: string; locale: string }) {
+  const { article: t } = getSiteDictionary(locale)
   const [copied, setCopied] = useState(false)
 
   const encodedUrl = encodeURIComponent(url)
@@ -34,12 +36,12 @@ export function ShareButtons({ url, title }: { url: string; title: string }) {
     <div className="my-6 flex items-center gap-2">
       {links.map(({ name, icon: Icon, href }) => (
         <Button key={name} variant="outline" size="icon" asChild>
-          <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Share on ${name}`}>
+          <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${t.shareOn} ${name}`}>
             <Icon className="h-4 w-4" />
           </a>
         </Button>
       ))}
-      <Button variant="outline" size="icon" onClick={copyLink} aria-label="Copy link">
+      <Button variant="outline" size="icon" onClick={copyLink} aria-label={t.copyLink}>
         {copied ? <Check className="h-4 w-4" /> : <LinkIcon className="h-4 w-4" />}
       </Button>
     </div>

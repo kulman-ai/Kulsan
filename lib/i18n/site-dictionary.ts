@@ -1,6 +1,47 @@
 import type { Locale } from "@/app/[locale]/layout"
 
 const en = {
+  pricing: {
+    title: "Our Offers",
+    description: "Discover our products and services to accelerate your project.",
+    added: "Product added to cart",
+    addError: "Error adding to cart",
+    genericError: "An error occurred",
+    freeAccess: "Free access",
+    book: "Book appointment",
+    buy: "Buy now",
+    order: "Order now",
+    free: "Free",
+    month: "/mo",
+    year: "/yr",
+    week: "/wk",
+    hour: "/hour",
+    session: "/session",
+    subscription: "Subscription",
+    onRequest: "On request",
+    recurring: "Recurring subscription",
+    hourly: "Hourly rate",
+    oneTime: "One-time payment",
+    included: "Included:",
+    loading: "Loading…",
+    popular: "Popular",
+    empty: "No offers available",
+    emptyDescription: "Our offers will be available soon. Check back later."
+  },
+  docs: {
+    backToSite: "Back to site",
+    ui: {
+      "Collapse Sidebar(sidebar)(aria-label)": "Collapse sidebar",
+      "Open Sidebar(sidebar)(aria-label)": "Open sidebar",
+      "Toggle Menu(mobile menu)(aria-label)": "Toggle menu",
+      "Next Page(pagination)": "Next page",
+      "Previous Page(pagination)": "Previous page",
+      "On this page(table of contents)": "On this page",
+      "No Headings(table of contents)": "No headings",
+      "Copy Anchor Link(heading anchor)(aria-label)": "Copy anchor link"
+    },
+  },
+  article: { shareOn: "Share on", copyLink: "Copy link" },
   landing: {
     eyebrow: "THE COMPANY BRAIN",
     metaTitle: "The Company Brain",
@@ -53,6 +94,47 @@ const en = {
 }
 
 const fr: typeof en = {
+  pricing: {
+    title: "Nos offres",
+    description: "Découvrez nos produits et services pour accélérer votre projet.",
+    added: "Produit ajouté au panier",
+    addError: "Impossible d’ajouter le produit au panier",
+    genericError: "Une erreur est survenue",
+    freeAccess: "Accès gratuit",
+    book: "Prendre rendez-vous",
+    buy: "Acheter",
+    order: "Commander",
+    free: "Gratuit",
+    month: "/mois",
+    year: "/an",
+    week: "/semaine",
+    hour: "/heure",
+    session: "/séance",
+    subscription: "Abonnement",
+    onRequest: "Sur demande",
+    recurring: "Abonnement récurrent",
+    hourly: "Tarif horaire",
+    oneTime: "Paiement unique",
+    included: "Inclus :",
+    loading: "Chargement…",
+    popular: "Populaire",
+    empty: "Aucune offre disponible",
+    emptyDescription: "Nos offres seront bientôt disponibles. Revenez nous voir."
+  },
+  docs: {
+    backToSite: "Retour au site",
+    ui: {
+      "Collapse Sidebar(sidebar)(aria-label)": "Replier la barre latérale",
+      "Open Sidebar(sidebar)(aria-label)": "Ouvrir la barre latérale",
+      "Toggle Menu(mobile menu)(aria-label)": "Afficher ou masquer le menu",
+      "Next Page(pagination)": "Page suivante",
+      "Previous Page(pagination)": "Page précédente",
+      "On this page(table of contents)": "Sur cette page",
+      "No Headings(table of contents)": "Aucun titre",
+      "Copy Anchor Link(heading anchor)(aria-label)": "Copier le lien vers cette section"
+    },
+  },
+  article: { shareOn: "Partager sur", copyLink: "Copier le lien" },
   landing: {
     eyebrow: "L’INTELLIGENCE DE L’ENTREPRISE",
     metaTitle: "L’intelligence de l’entreprise",

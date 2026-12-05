@@ -4,9 +4,11 @@ import { RootProvider } from "fumadocs-ui/provider/next"
 import { ArrowLeft } from "lucide-react"
 import { getDocsSource } from "@/lib/docs/fumadocs-source"
 import { getPlatformConfig } from "@/lib/config"
-import { getFooterConfig } from "@/app/actions/site-nav"
+import { getAlternatePagePaths, getFooterConfig } from "@/app/actions/site-nav"
 import { shouldShowLogoInHeader, shouldShowSiteNameInHeader } from "@/lib/logo-display"
 import { BrandMark } from "@/components/common/brand-mark"
+import { LocaleSwitcher } from "@/components/common/locale-switcher"
+import { getSiteDictionary } from "@/lib/i18n/site-dictionary"
 import { ThemeToggle } from "@/components/common/theme-toggle"
 import { SiteFooter } from "@/components/layout/site-footer"
 
@@ -60,10 +62,12 @@ export default async function DocumentationLayout({
   const { locale } = await params
   const rawPathname = (await headers()).get("x-pathname") ?? `/${locale}/documentation`
   const pagePath = rawPathname === `/${locale}` ? "/" : rawPathname.slice(`/${locale}`.length) || "/"
-  const [source, platformConfig, footerConfig] = await Promise.all([
+  const { docs, navigation } = getSiteDictionary(locale)
+  const [source, platformConfig, footerConfig, alternatePaths] = await Promise.all([
     getDocsSource(locale),
     getPlatformConfig(),
     getFooterConfig(pagePath, locale),
+    getAlternatePagePaths(pagePath, locale),
   ])
   const { siteName, siteNameStyle, siteNameHtml, logo, logoDisplayMode } = platformConfig
 
@@ -78,12 +82,12 @@ export default async function DocumentationLayout({
         showSiteName={shouldShowSiteNameInHeader(logoDisplayMode)}
         size="sm"
       />
-      <span className="text-fd-muted-foreground text-sm font-normal">Documentation</span>
+      <span className="text-fd-muted-foreground text-sm font-normal">{navigation.documentation}</span>
     </span>
   )
 
   return (
-    <RootProvider theme={{ enabled: false }} search={{ enabled: false }}>
+    <RootProvider i18n={{ locale, translations: docs.ui }} theme={{ enabled: false }} search={{ enabled: false }}>
       {/* DocsLayout owns its own internal (sidebar + content) layout — a
           sibling placed after {children} inside it does NOT reliably land
           at the bottom of the page (confirmed live 2026-08-09: the Footer
@@ -98,10 +102,10 @@ export default async function DocumentationLayout({
           <DocsLayout
             tree={source.pageTree}
             nav={{ title: navTitle, url: `/${locale}/documentation` }}
-            links={[{ type: "main", url: `/${locale}`, text: "Retour au site", icon: <ArrowLeft className="h-4 w-4" /> }]}
+            links={[{ type: "main", url: `/${locale}`, text: docs.backToSite, icon: <ArrowLeft className="h-4 w-4" /> }]}
             searchToggle={{ enabled: false }}
             themeSwitch={{ enabled: false }}
-            sidebar={{ footer: <ThemeToggle /> }}
+            sidebar={{ footer: <div className="flex items-center gap-2"><ThemeToggle /><LocaleSwitcher alternatePaths={alternatePaths} /></div> }}
           >
             {children}
           </DocsLayout>
