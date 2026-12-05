@@ -1,4 +1,4 @@
-import type { AskHistoryMessage, AskMode, AskResponse, AskSource, KnownItem, LeaderAnswer } from "@/lib/kulsan/types"
+import type { AskHistoryMessage, AskResponse, AskSource, KnownItem } from "@/lib/kulsan/types"
 import type { Reply } from "./mock-brain"
 import type { CompanyCard, DraftCard, FeedDraft, Skill, Source } from "./types"
 
@@ -69,33 +69,30 @@ function toReply(res: AskResponse): Reply {
       feed.push({ type: "odoo", key: p.key, resource: p.resource, label: p.label, rows: p.rows, count: p.count, totals: p.totals, totalsComplete: p.totalsComplete })
     }
   }
-  return { text: res.message, sources: sources.length ? sources : undefined, feed, newCard, newCardId }
+  const diagnostic = res.missingData && res.actions
+    ? { missingData: res.missingData, actions: res.actions }
+    : undefined
+  return { text: res.message, sources: sources.length ? sources : undefined, feed, newCard, newCardId, diagnostic }
 }
 
-function toLeaderReply({ message, sources, harnessVersion, missingData, actions }: LeaderAnswer): Reply {
-  return { text: message, sources: sources.map(toSource), leaderDetails: { harnessVersion, missingData, actions } }
-}
-
-export async function askKulsan(input: { message: string; history: AskHistoryMessage[]; attachments: string[]; skill?: Skill["id"]; mode?: AskMode }): Promise<AskResult> {
+export async function askKulsan(input: { message: string; history: AskHistoryMessage[]; attachments: string[]; skill?: Skill["id"] }): Promise<AskResult> {
   let res: Response
   try {
     res = await fetch("/api/kulsan/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, history: input.history.slice(-12) }),
+      body: JSON.stringify({ ...input, mode: "auto", history: input.history.slice(-12) }),
     })
   } catch {
     return { kind: "error", message: CALM_ERROR }
   }
   const data = await res.json().catch(() => null)
   if (res.ok && data) {
-    return { kind: "ok", reply: input.mode === "leader" ? toLeaderReply(data as LeaderAnswer) : toReply(data as AskResponse) }
+    return { kind: "ok", reply: toReply(data as AskResponse) }
   }
   // RM10: the local demo brain only steps in when no AI is wired here.
   if (res.status === 503 && (data?.code === "not_configured" || data?.code === "offline")) {
-    return input.mode === "leader"
-      ? { kind: "error", message: "The Leader assistant is unavailable on this environment." }
-      : { kind: "demo" }
+    return { kind: "demo" }
   }
   if (res.status === 401) return { kind: "error", message: "Your session has expired. Sign in again to keep chatting." }
   return { kind: "error", message: typeof data?.error === "string" ? data.error : CALM_ERROR }

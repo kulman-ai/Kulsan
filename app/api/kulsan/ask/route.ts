@@ -3,10 +3,10 @@ import { z } from "zod"
 import { getCurrentUser } from "@/lib/auth"
 import { isOfflineDev } from "@/lib/dev/offline-mode"
 import { checkRateLimit } from "@/lib/rate-limit"
-import { AgentError, askKulsan, llmConfig } from "@/lib/kulsan/agent"
+import { AgentError, askKulsan, llmConfig, routeKulsanQuestion } from "@/lib/kulsan/agent"
 import { canApproveRules } from "@/lib/kulsan/harness"
 import { getKulsanContext } from "@/lib/kulsan/knowledge"
-import type { LeaderAnswer } from "@/lib/kulsan/types"
+import type { AskMode, LeaderAnswer } from "@/lib/kulsan/types"
 
 const ASK_RATE_LIMIT = { max: 30, windowMs: 15 * 60 * 1000 }
 
@@ -18,14 +18,15 @@ const bodySchema = z.object({
     .default([]),
   attachments: z.array(z.string().max(255)).max(10).default([]),
   skill: z.enum(["document-tool", "share-method", "check-quote", "ask-memory"]).optional(),
-  mode: z.enum(["employee", "leader"]).default("employee"),
+  mode: z.enum(["employee", "leader", "auto"]).default("employee"),
 })
 
 export async function POST(request: Request) {
   const session = await getCurrentUser()
   if (!session) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
   if (isOfflineDev()) return NextResponse.json({ code: "offline", error: "The AI is not configured" }, { status: 503 })
-  if (!llmConfig()) return NextResponse.json({ code: "not_configured", error: "The AI is not configured" }, { status: 503 })
+  const config = llmConfig()
+  if (!config) return NextResponse.json({ code: "not_configured", error: "The AI is not configured" }, { status: 503 })
 
   const parsed = bodySchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success || (!parsed.data.message.trim() && parsed.data.attachments.length === 0)) {
@@ -35,8 +36,8 @@ export async function POST(request: Request) {
   try {
     const context = await getKulsanContext()
     if (!context.ok) return NextResponse.json({ code: context.code, error: context.error }, { status: context.status })
-    // Leader mode uses the same gate as rule approval (canApproveRules).
-    if (parsed.data.mode === "leader" && !(await canApproveRules(context.ctx))) {
+    const { mode, ...input } = parsed.data
+    if (mode === "leader" && !(await canApproveRules(context.ctx))) {
       return NextResponse.json({ code: "forbidden", error: "The leader assistant is reserved to authorized approvers." }, { status: 403 })
     }
 
@@ -48,8 +49,12 @@ export async function POST(request: Request) {
       )
     }
 
-    const answer = await askKulsan(context.ctx, parsed.data)
-    if (parsed.data.mode === "leader") {
+    let routedMode: AskMode = mode === "auto" ? "employee" : mode
+    if (mode === "auto" && !input.skill && input.message.trim() && await canApproveRules(context.ctx)) {
+      routedMode = await routeKulsanQuestion(config, input)
+    }
+    const answer = await askKulsan(context.ctx, { ...input, mode: routedMode })
+    if (mode === "leader") {
       const leader: LeaderAnswer = { message: answer.message, sources: answer.sources, missingData: answer.missingData ?? [], actions: answer.actions ?? [], harnessVersion: answer.harnessVersion }
       return NextResponse.json(leader)
     }
