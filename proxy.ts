@@ -4,6 +4,7 @@ import { db } from '@/db'
 import { platformConfig } from '@/db/schema'
 import { eq } from 'drizzle-orm'
 import { LOCALES } from '@/app/[locale]/layout'
+import { isRetiredDocumentationPath } from '@/lib/pages/retired-documentation'
 import {
   canAccessPage,
   findRequiredRoleForPath,
@@ -178,6 +179,12 @@ export async function proxy(request: NextRequest) {
     if (!path.includes(".") && !path.startsWith("/_next")) {
       return NextResponse.redirect(new URL("/maintenance", request.url))
     }
+  }
+
+  if (isRetiredDocumentationPath(path)) {
+    const explicitLocale = LOCALES.find((candidate) => path.startsWith(`/${candidate}/`))
+    const locale = explicitLocale ?? detectPreferredLocale(request)
+    return NextResponse.redirect(new URL(`/${locale}`, request.url), explicitLocale ? 308 : 307)
   }
 
   // i18n: bare public routes (no /fr or /en prefix) redirect to the default

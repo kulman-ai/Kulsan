@@ -28,7 +28,6 @@ export function MainNav({ items }: { items?: NavLink[] }) {
   const navItems: NavLink[] = items?.length ? items : [
     { href: "", label: t.home },
     { href: "/pricing", label: t.pricing },
-    { href: "/documentation", label: t.documentation },
     { href: "/legal/privacy", label: t.privacy },
     { href: "/legal/terms", label: t.terms },
   ]

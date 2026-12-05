@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { pageSeo, blogPosts, categories } from "@/db/schema"
 import { loadNeosaasConfig } from "@/server/loadConfig"
+import { isRetiredDocumentationPath } from "@/lib/pages/retired-documentation"
 import { LOCALES } from "@/app/[locale]/layout"
 
 interface SitemapUrl {
@@ -71,7 +72,7 @@ export async function generateSitemapXml() {
     // canonical `/{locale}/` entry above (its own internal pagePath may not
     // even be "/" anymore) — and "/pricing" is a static route — both would
     // otherwise appear twice, once here and once above.
-    if (page.isHomepage || staticPaths.includes(page.pagePath)) continue
+    if (page.isHomepage || staticPaths.includes(page.pagePath) || isRetiredDocumentationPath(page.pagePath)) continue
     pages.push({
       loc: `${siteUrl}/${page.locale}${page.pagePath}`,
       changefreq: "monthly",
@@ -105,6 +106,7 @@ export async function generateSitemapXml() {
     .where(eq(categories.isActive, true))
 
   for (const category of cmsCategories) {
+    if (isRetiredDocumentationPath(category.path)) continue
     pages.push({
       loc: `${siteUrl}/${category.locale}${category.path}`,
       changefreq: "monthly",

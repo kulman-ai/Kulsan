@@ -16,6 +16,7 @@ import { useLocale } from "@/lib/i18n/use-locale"
 import { shouldShowLogoInHeader, shouldShowSiteNameInHeader } from "@/lib/logo-display"
 import { platformSocialLinksToArray } from "@/lib/social-links"
 import { buildClientTemplateVariables, interpolateDeep, interpolateTemplateString } from "@/lib/pages/template-variables-core"
+import { isRetiredDocumentationLink, withoutDocumentationLinks } from "@/lib/pages/retired-documentation"
 import type { HeaderConfig } from "@/types/site-nav"
 
 interface SiteHeaderProps {
@@ -44,7 +45,9 @@ export function SiteHeader({ user, headerConfig, alternatePaths }: SiteHeaderPro
     hostingProviderAddress: platformConfig.hostingProviderAddress,
     hostingProviderContact: platformConfig.hostingProviderContact,
   })
-  const navItems = interpolateDeep(headerConfig?.navItems, variables)
+  const configuredNav = interpolateDeep(headerConfig?.navItems, variables)
+  const siteUrl = platformConfig.seoSettings?.baseUrl || process.env.NEXT_PUBLIC_APP_URL
+  const navItems = configuredNav && withoutDocumentationLinks(configuredNav, siteUrl)
   const ctaLabel = headerConfig?.ctaLabel ? interpolateTemplateString(headerConfig.ctaLabel, variables) : undefined
 
   const logoSrc = siteName.trim().toUpperCase() === "KULSAN"
@@ -87,7 +90,7 @@ export function SiteHeader({ user, headerConfig, alternatePaths }: SiteHeaderPro
         <div className="ms-auto flex shrink-0 items-center">
           <nav className="flex items-center gap-1">
             <MobileMenu user={user} showAuthButtons={showAuthButtons} items={navItems} />
-            {ctaLabel && headerConfig?.ctaHref && (
+            {ctaLabel && headerConfig?.ctaHref && !isRetiredDocumentationLink(headerConfig.ctaHref, siteUrl) && (
               <Link href={headerConfig.ctaHref} className="hidden lg:block">
                 <Button size="sm" variant="outline">
                   {ctaLabel}
