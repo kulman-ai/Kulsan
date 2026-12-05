@@ -448,25 +448,14 @@ export function CardPanel({ cards, feed, onUpdateFeed, activeId, flashId, leavin
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-start justify-between gap-2 border-b border-border px-5 py-3.5">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            Knowledge cards
-            <span className="rounded-full bg-muted px-1.5 py-px font-mono text-[11px] font-medium text-muted-foreground">{total}</span>
-            <span className="rounded border border-dashed border-border px-1 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground" title="Simulated content until the real company memory is connected">
-              Demo data
-            </span>
-          </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {toReview > 0 ? `${toReview} to review` : "Follows your conversation. Nothing is shared until you validate it."}
-          </p>
-        </div>
-        {onClose && (
-          <Button variant="ghost" size="icon" className="-mr-2 h-8 w-8 shrink-0 text-muted-foreground" onClick={onClose} aria-label="Close knowledge cards">
+      <h2 className="sr-only">Knowledge cards{toReview > 0 ? `, ${toReview} to review` : ""}</h2>
+      {onClose && (
+        <div className="flex justify-end px-3 pt-2">
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={onClose} aria-label="Close knowledge cards">
             <X className="h-4 w-4" />
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       {undoTitle && (
         <div role="status" className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2 text-xs animate-in fade-in slide-in-from-top-1 duration-200 motion-reduce:animate-none">
