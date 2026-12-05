@@ -10,12 +10,13 @@ import { expandOdooAddress } from "@/lib/connectors/odoo-address"
 
 const EMPTY = { url: "", db: "", username: "", apiKey: "" }
 
-export function OdooConnectDialog({ open, onOpenChange, onConnected }: {
+export function OdooConnectDialog({ open, onOpenChange, onConnected, initialUrl = "" }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onConnected: (label: string) => void
+  initialUrl?: string
 }) {
-  const [form, setForm] = useState(EMPTY)
+  const [form, setForm] = useState(() => ({ ...EMPTY, url: initialUrl }))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 

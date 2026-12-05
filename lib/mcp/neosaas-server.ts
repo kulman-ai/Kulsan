@@ -82,6 +82,15 @@ function getTools() {
       inputSchema: { type: "object", additionalProperties: false, properties: {} },
     },
     {
+      name: "get_odoo_connection_status",
+      description: "Check an Odoo resource for the authenticated account without returning Odoo records or credentials",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: { resource: { type: "string", enum: ["customers", "quotes", "invoices", "products"] } },
+      },
+    },
+    {
       name: "get_feature",
       description: "Get a single feature config by slug",
       inputSchema: {
@@ -251,6 +260,35 @@ async function callTool(
         endpoint: config.endpoint,
         fieldCount: config.fields.length,
       })),
+    }
+  }
+
+  if (name === "get_odoo_connection_status") {
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(auth.userId)) {
+      throw new Error("Forbidden: this tool requires an MCP key or session tied to a KULSAN user")
+    }
+    const [{ loadOdooSession }, { ODOO_RESOURCES, OdooError, readOdoo }] = await Promise.all([
+      import("@/lib/connectors/odoo-store"),
+      import("@/lib/connectors/odoo"),
+    ])
+    const resource = argumentsPayload?.resource ?? "customers"
+    if (typeof resource !== "string" || !Object.hasOwn(ODOO_RESOURCES, resource)) {
+      throw new Error("Unsupported Odoo resource")
+    }
+    let session: Awaited<ReturnType<typeof loadOdooSession>>
+    try {
+      session = await loadOdooSession(auth.userId)
+    } catch {
+      return { status: "configuration_unavailable" }
+    }
+    if (!session) return { status: "not_connected" }
+
+    const host = URL.parse(session.url)?.hostname
+    try {
+      const rows = await readOdoo(session, resource as keyof typeof ODOO_RESOURCES, 1)
+      return { status: "available", host, resource, hasRecords: rows.length > 0 }
+    } catch (error) {
+      return { status: error instanceof OdooError ? error.code ?? "upstream_error" : "upstream_error", host, resource }
     }
   }
 
@@ -442,6 +480,7 @@ function toolRequiresAuth(toolName: string): boolean {
   return (
     WRITE_TOOLS.has(toolName) ||
     toolName === "list_features" ||
+    toolName === "get_odoo_connection_status" ||
     toolName === "get_feature" ||
     toolName === "list_content_blocks"
   )

@@ -17,13 +17,20 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(Math.max(Number(request.nextUrl.searchParams.get("limit")) || 50, 1), 200)
 
   const session = await loadOdooSession(user.userId).catch(() => null)
-  if (!session) return NextResponse.json({ error: "Odoo is not connected." }, { status: 404 })
+  if (!session) return NextResponse.json({ error: "Odoo is not connected.", code: "not_connected" }, { status: 404 })
 
   try {
     const rows = await readOdoo(session, resource as OdooResource, limit)
     return NextResponse.json({ resource, fields: ODOO_RESOURCES[resource as OdooResource].fields, rows })
   } catch (error) {
-    if (error instanceof OdooError) return NextResponse.json({ error: error.message }, { status: error.status })
+    if (error instanceof OdooError) {
+      const address = URL.parse(session.url)
+      const origin = address?.protocol === "https:" ? address.origin : undefined
+      return NextResponse.json(
+        { error: error.message, code: error.code, origin },
+        { status: error.status, headers: { "Cache-Control": "private, no-store" } },
+      )
+    }
     console.error("[connectors/odoo] read failed", error instanceof Error ? error.message : error)
     return NextResponse.json({ error: "Could not read Odoo. Try again." }, { status: 500 })
   }
