@@ -8,7 +8,7 @@ import { testServiceConnection } from '@/lib/services';
 import type { ServiceEnvironment } from '@/lib/services/types';
 import { getCurrentUser, isAdmin } from '@/lib/auth/server';
 import { serviceApiRepository } from '@/lib/services';
-import { verifyNotionClient } from '@/lib/oauth/providers/notion';
+import { verifyNotionClient } from '@/lib/oauth/notion-verify';
 
 export async function POST(
   request: NextRequest,

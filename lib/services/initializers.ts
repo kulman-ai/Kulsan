@@ -4,7 +4,7 @@
  */
 
 import { serviceApiRepository } from './repository';
-import { verifyNotionClient } from '@/lib/oauth/providers/notion';
+import { verifyNotionClient } from '@/lib/oauth/notion-verify';
 import type {
   StripeConfig,
   PayPalConfig,
