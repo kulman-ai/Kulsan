@@ -28,6 +28,7 @@ export async function POST(request: NextRequest) {
     toolName !== null &&
     [
       "list_features",
+      "get_odoo_connection_status",
       "get_feature",
       "list_content_blocks",
       "propose_content_page",

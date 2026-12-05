@@ -24,10 +24,28 @@ export interface OdooSession extends OdooCredentials {
   api: "json2" | "jsonrpc"
 }
 
+export type OdooErrorCode = "credentials" | "access_denied" | "instance_unavailable" | "module_missing" | "customer_rank_missing"
+
 export class OdooError extends Error {
-  constructor(message: string, public status = 400) {
+  constructor(message: string, public status = 400, public code?: OdooErrorCode) {
     super(message)
   }
+}
+
+function instanceUnavailable() {
+  return new OdooError("The configured Odoo instance no longer exposes its API. Check whether the demo or database is still available, then reconnect Odoo if the address has changed.", 503, "instance_unavailable")
+}
+
+function credentialsRefused() {
+  return new OdooError("Odoo no longer accepts this API key. Reconnect with a valid Odoo key.", 401, "credentials")
+}
+
+function accessDenied() {
+  return new OdooError("This Odoo account cannot read the requested data. Check its permissions in Odoo.", 403, "access_denied")
+}
+
+function isMissingCustomerRank(message: string) {
+  return /(?:invalid|unknown|undefined|unrecognized|missing|does not exist|not found)[\s\S]{0,180}\bcustomer_rank\b|\bcustomer_rank\b[\s\S]{0,180}(?:does not exist|not found|unknown|undefined)/i.test(message)
 }
 
 export const ODOO_RESOURCES = {
@@ -156,7 +174,7 @@ export async function normalizeOdooUrl(raw: string): Promise<string> {
     throw new OdooError("This Odoo address points to a private network")
   }
   const addresses = isIP(host) ? [host] : (await lookup(host, { all: true }).catch(() => [])).map((a) => a.address)
-  if (addresses.length === 0) throw new OdooError("This Odoo address does not exist. Check the spelling.")
+  if (addresses.length === 0) throw new OdooError("The Odoo address cannot be resolved. Check that the instance is still available.", 503, "instance_unavailable")
   if (!addresses.every(isPublicAddress)) throw new OdooError("This Odoo address points to a private network")
   return url.origin
 }
@@ -171,7 +189,7 @@ function post(url: string, body: unknown, headers: Record<string, string> = {}):
       clearTimeout(deadline)
       if (err instanceof OdooError) return reject(err)
       if (err.code === "EPRIVATE") return reject(new OdooError("This Odoo address points to a private network"))
-      reject(new OdooError("Odoo did not answer. Check the address and that your Odoo is online.", 502))
+      reject(new OdooError("Odoo did not answer. Check the address and that your Odoo is online.", 502, "instance_unavailable"))
     }
     const req = httpsRequest(
       url,
@@ -218,13 +236,18 @@ async function json2(session: Pick<OdooSession, "url" | "db" | "apiKey">, model:
 
 async function jsonrpc(url: string, service: string, method: string, args: unknown[]) {
   const { status, data } = await post(`${url}/jsonrpc`, { jsonrpc: "2.0", method: "call", params: { service, method, args } })
-  if (status === 404) throw new OdooError("This server does not expose the Odoo API.", 400)
+  if (status === 404 || status === 410 || (status >= 300 && status < 400)) throw instanceUnavailable()
+  if (status === 401) throw credentialsRefused()
+  if (status === 403) throw accessDenied()
   if (data?.error) {
-    const message: string = data.error.data?.message || data.error.message || "Odoo error"
-    if (/access|denied|password|login/i.test(message)) throw new OdooError("Odoo refused these credentials.", 401)
-    console.warn("[odoo] jsonrpc error", message.slice(0, 200))
+    const message = String(data.error.data?.message || data.error.message || "")
+    const name = String(data.error.data?.name ?? "")
+    if (name.endsWith(".AccessDenied") || /^(?:Access Denied|Invalid login or password)[.!]?$/i.test(message.trim())) throw credentialsRefused()
+    if (name.endsWith(".AccessError")) throw accessDenied()
+    if (isMissingCustomerRank(message)) throw new OdooError("Odoo does not expose the customer rank field.", 400, "customer_rank_missing")
     throw new OdooError("Odoo returned an error. Check your access rights in Odoo.", 502)
   }
+  if (status !== 200 || !data || !Object.hasOwn(data, "result")) throw instanceUnavailable()
   return data?.result
 }
 
@@ -241,18 +264,21 @@ export async function connectOdoo(input: OdooCredentials): Promise<OdooSession &
     const user = Array.isArray(me.data) ? me.data[0] : null
     return { ...creds, uid, api: "json2", name: user?.name ?? creds.username, company: user?.company_id?.[1] ?? null }
   }
-  if (ctx.status === 401 || ctx.status === 403) throw new OdooError("Odoo refused this API key. Create a new one and try again.", 401)
+  if (ctx.status === 401) throw credentialsRefused()
+  if (ctx.status === 403) throw accessDenied()
+  if (ctx.status === 410 || (ctx.status >= 300 && ctx.status < 400)) throw instanceUnavailable()
   if (ctx.status !== 404) {
     const message = ctx.data?.message || `HTTP ${ctx.status}`
     if (/database/i.test(String(message))) throw new OdooError("Odoo could not find this database. Check its name.", 400)
-    console.warn("[odoo] json2 error", ctx.status, String(message).slice(0, 200))
     throw new OdooError(`Odoo answered with an error (HTTP ${ctx.status}).`, 502)
   }
 
   // Odoo <= 18: no JSON-2, the API key is passed where the password goes.
-  if (!creds.db || !creds.username) throw new OdooError("This Odoo version also needs the database name and your login email.")
+  if (!creds.db || !creds.username) {
+    throw new OdooError("This address does not expose Odoo’s JSON-2 API. Check that the instance is active. For Odoo 18 or older, enter the database and login email.", 400, "instance_unavailable")
+  }
   const uid = await jsonrpc(url, "common", "login", [creds.db, creds.username, creds.apiKey])
-  if (!uid) throw new OdooError("Odoo refused these credentials.", 401)
+  if (!uid) throw credentialsRefused()
   const users = await jsonrpc(url, "object", "execute_kw", [creds.db, uid, creds.apiKey, "res.users", "read", [[uid]], { fields: ["name", "company_id"] }])
   return { ...creds, uid, api: "jsonrpc", name: users?.[0]?.name ?? creds.username, company: users?.[0]?.company_id?.[1] ?? null }
 }
@@ -273,7 +299,7 @@ async function callResource(session: OdooSession, resource: OdooResource, method
     return await callResourceOnce(session, resource, method, domain, kwargs)
   } catch (error) {
     const fallback = resource === "customers" ? withoutCustomerRank(domain) : null
-    if (!fallback || !(error instanceof OdooError) || error.status === 401) throw error
+    if (!fallback || !(error instanceof OdooError) || error.code !== "customer_rank_missing") throw error
     return callResourceOnce(session, resource, method, fallback, kwargs)
   }
 }
@@ -284,9 +310,24 @@ async function callResourceOnce(session: OdooSession, resource: OdooResource, me
 
   if (session.api === "json2") {
     const { status, data } = await json2({ ...session, url }, spec.model, method, { domain, ...kwargs })
-    if (status === 401 || status === 403) throw new OdooError("Odoo no longer accepts this API key. Reconnect Odoo.", 401)
-    if (status === 404 || (status >= 400 && /model|module/i.test(String(data?.message)))) {
-      throw new OdooError(`${spec.label} are not available: install the ${spec.app} app in your Odoo to see them here.`, 404)
+    if (status === 401) throw credentialsRefused()
+    if (status === 403) throw accessDenied()
+    if (status === 410 || (status >= 300 && status < 400)) throw instanceUnavailable()
+    const message = String(data?.message ?? "")
+    if (status >= 400 && resource === "customers" && isMissingCustomerRank(message)) {
+      throw new OdooError("Odoo does not expose the customer rank field.", 400, "customer_rank_missing")
+    }
+    if (status === 404) {
+      // An expired or moved instance can return 404 on every model. Check the connection
+      // itself before suggesting the installation of a resource-specific module.
+      const context = await json2({ ...session, url }, "res.users", "context_get", {})
+      if (context.status === 401) throw credentialsRefused()
+      if (context.status === 403) throw accessDenied()
+      if (context.status !== 200 || typeof context.data?.uid !== "number") throw instanceUnavailable()
+      if (message.includes(spec.model) && /\bmodel\b/i.test(message) && /not found|(?:does not|doesn't) exist|unknown/i.test(message)) {
+        throw new OdooError(`${spec.label} are unavailable because this model is missing. Check the ${spec.app} app in Odoo.`, 404, "module_missing")
+      }
+      throw new OdooError(`The Odoo connection works, but ${spec.label.toLowerCase()} could not be read. Check the app and its access settings in Odoo.`, 502)
     }
     if (status !== 200) throw new OdooError(`Odoo answered with an error (HTTP ${status}).`, 502)
     return data as unknown

@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { usePageTitle } from "@/hooks/use-page-title"
 import { cn } from "@/lib/utils"
+import { OdooConnectDialog } from "@/components/connectors/odoo-connect-dialog"
 
 type Resource = "customers" | "quotes" | "invoices" | "products"
 
@@ -81,7 +82,8 @@ export default function OdooDataPage() {
   const [fields, setFields] = useState<string[]>([])
   const [rows, setRows] = useState<Record<string, unknown>[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<{ message: string; status: number } | null>(null)
+  const [error, setError] = useState<{ message: string; status: number; code?: string; origin?: string } | null>(null)
+  const [reconnectOpen, setReconnectOpen] = useState(false)
 
   const load = useCallback(async (resource: Resource) => {
     setLoading(true)
@@ -90,7 +92,12 @@ export default function OdooDataPage() {
       const res = await fetch(`/api/connectors/odoo/data?resource=${resource}&limit=100`, { cache: "no-store" })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError({ message: data.error ?? "Could not read Odoo.", status: res.status })
+        setError({
+          message: data.error ?? "Could not read Odoo.",
+          status: res.status,
+          code: data.code,
+          origin: typeof data.origin === "string" && URL.parse(data.origin)?.protocol === "https:" ? data.origin : undefined,
+        })
         setRows([])
         return
       }
@@ -154,14 +161,21 @@ export default function OdooDataPage() {
           ) : error ? (
             <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
               <AlertCircle className="h-6 w-6 text-destructive" />
-              <p className="max-w-md text-sm">{error.message}</p>
-              {(error.status === 404 && error.message.includes("not connected")) || error.status === 401 ? (
-                <Button asChild size="sm">
-                  <Link href="/dashboard/connectors">Connect Odoo</Link>
-                </Button>
-              ) : (
+              <p role="alert" className="max-w-md text-sm">{error.message}</p>
+              {error.origin && <p className="text-sm text-muted-foreground">{new URL(error.origin).hostname}</p>}
+              <div className="flex flex-wrap justify-center gap-2">
+                {(error.code === "not_connected" || error.code === "credentials" || error.code === "instance_unavailable" || error.status === 401) && (
+                  <Button size="sm" onClick={() => setReconnectOpen(true)}>
+                    {error.code === "not_connected" ? "Connect Odoo" : "Reconnect Odoo"}
+                  </Button>
+                )}
+                {error.origin && error.code === "instance_unavailable" && (
+                  <Button asChild size="sm" variant="outline">
+                    <a href={error.origin} target="_blank" rel="noopener noreferrer">Open Odoo</a>
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" onClick={() => load(tab)}>Try again</Button>
-              )}
+              </div>
             </div>
           ) : rows.length === 0 ? (
             <p className="py-16 text-center text-sm text-muted-foreground">No records in Odoo for this tab yet.</p>
@@ -193,6 +207,17 @@ export default function OdooDataPage() {
       </Card>
       {!loading && !error && rows.length > 0 && (
         <p className="text-xs text-muted-foreground">Showing the {rows.length} most recent records.</p>
+      )}
+      {reconnectOpen && (
+        <OdooConnectDialog
+          open
+          initialUrl={error?.origin}
+          onOpenChange={setReconnectOpen}
+          onConnected={() => {
+            setReconnectOpen(false)
+            void load(tab)
+          }}
+        />
       )}
     </div>
   )
