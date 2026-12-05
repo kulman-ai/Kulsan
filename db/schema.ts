@@ -2093,3 +2093,30 @@ export const rateLimitAttempts = pgTable("rate_limit_attempts", {
   windowStart: timestamp("window_start").defaultNow().notNull(),
 })
 
+
+// =============================================================================
+// KULSAN - Company knowledge memory (My Kulsan)
+// =============================================================================
+
+/** RM1: an item is only shared with the company once its author validates it. */
+export const knowledgeStatusEnum = pgEnum("knowledge_status", ["proposed", "validated"])
+
+export const knowledgeItems = pgTable("knowledge_items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").references(() => companies.id).notNull(),
+  authorId: uuid("author_id").references(() => users.id).notNull(),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  kind: text("kind").notNull(), // 'method' | 'rule' | 'tool' | 'figure' | 'workaround' | 'improvement'
+  sourceRef: text("source_ref"), // e.g. "My Kulsan chat", "Notion: quote tool"
+  reason: text("reason"), // Why My Kulsan proposed it
+  status: knowledgeStatusEnum("status").default("proposed").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  validatedAt: timestamp("validated_at"),
+}, (table) => ({
+  companyStatusIdx: index("knowledge_items_company_status_idx").on(table.companyId, table.status),
+}))
+
+export type KnowledgeItem = typeof knowledgeItems.$inferSelect
+export type NewKnowledgeItem = typeof knowledgeItems.$inferInsert

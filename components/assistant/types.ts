@@ -37,6 +37,8 @@ export interface Message {
   cardId?: string
   /** Feed items this answer surfaced in the panel. */
   feedIds?: string[]
+  /** Calm error shown inline; never sent back as history. */
+  error?: boolean
 }
 
 export interface CardField {
@@ -57,6 +59,8 @@ export interface DraftCard {
   reason?: string
   /** Epoch ms, set by the page when the card is created. */
   createdAt?: number
+  /** Stored in the company memory as a proposed item (id = knowledge id); local demo cards are not. */
+  remote?: boolean
 }
 
 /** A validated card written by a colleague (demo seed until the real company memory is wired). */

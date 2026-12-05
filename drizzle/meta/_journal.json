@@ -204,6 +204,13 @@
       "when": 1786653260213,
       "tag": "0028_link_blogpost_translations",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796506870943,
+      "tag": "0029_slow_crusher_hogan",
+      "breakpoints": true
     }
   ]
 }
