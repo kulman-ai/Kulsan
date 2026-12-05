@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePlatformConfig } from "@/contexts/platform-config-context"
 import { SiteNameText } from "@/components/common/site-name-text"
 import { useLocale } from "@/lib/i18n/use-locale"
+import { getSiteDictionary } from "@/lib/i18n/site-dictionary"
 import { FormLayer } from "@/components/layers/form-layer"
 import { BlockWrapper } from "@/components/layers/block-wrapper"
 import { clientLayerRegistry } from "@/lib/layers/registry-client"
@@ -49,27 +50,6 @@ function FooterColumnsGridModule({ columnCount, columns }: { columnCount?: numbe
     </div>
   )
 }
-
-const DEFAULT_TAGLINE = "All-in-one platform with everything you need to launch, grow, and manage your SaaS business."
-
-const DEFAULT_MODULES: FooterModule[] = [
-  {
-    type: "links",
-    title: "Product",
-    links: [
-      { label: "Home", href: "/" },
-      { label: "Pricing", href: "/pricing" },
-    ],
-  },
-  {
-    type: "links",
-    title: "Legal",
-    links: [
-      { label: "Privacy Policy", href: "/legal/privacy" },
-      { label: "Terms of Service", href: "/legal/terms" },
-    ],
-  },
-]
 
 /**
  * Brand block (logo/site name) + tagline + modules grid. Charles
@@ -125,7 +105,7 @@ function FooterBody({
         </div>
         {!hideTagline && (
           <p className={`text-sm text-white/70 ${hideTaglineOnMobile ? "max-md:hidden" : ""}`}>
-            {tagline || DEFAULT_TAGLINE}
+            {tagline}
           </p>
         )}
       </div>
@@ -170,6 +150,25 @@ export function SiteFooter({ footerConfig }: { footerConfig?: FooterConfig | nul
   const platformConfig = usePlatformConfig()
   const { siteName, siteNameStyle, siteNameHtml, logo, logoDisplayMode } = platformConfig
   const locale = useLocale()
+  const { landing, navigation: t } = getSiteDictionary(locale)
+  const defaultModules: FooterModule[] = [
+    {
+      type: "links",
+      title: t.product,
+      links: [
+        { label: t.home, href: "/" },
+        { label: t.pricing, href: "/pricing" },
+      ],
+    },
+    {
+      type: "links",
+      title: t.legal,
+      links: [
+        { label: t.privacyPolicy, href: "/legal/privacy" },
+        { label: t.termsOfService, href: "/legal/terms" },
+      ],
+    },
+  ]
 
   // Charles (2026-07-15): "j'ai juste date dans le Copyright... merge moi
   // ce qui manque" — same catalog/interpolation Pages already use
@@ -186,10 +185,10 @@ export function SiteFooter({ footerConfig }: { footerConfig?: FooterConfig | nul
     hostingProviderContact: platformConfig.hostingProviderContact,
   })
 
-  const modules = interpolateDeep(footerConfig?.modules?.length ? footerConfig.modules : DEFAULT_MODULES, variables)
-  const tagline = interpolateTemplateString(footerConfig?.tagline || DEFAULT_TAGLINE, variables)
+  const modules = interpolateDeep(footerConfig?.modules?.length ? footerConfig.modules : defaultModules, variables)
+  const tagline = interpolateTemplateString(footerConfig?.tagline || landing.tagline, variables)
   const copyrightText = interpolateTemplateString(
-    footerConfig?.copyrightText || `© {{year}} ${siteName}. All rights reserved.`,
+    footerConfig?.copyrightText || `© {{year}} ${siteName}. ${t.rights}`,
     variables,
   )
 
