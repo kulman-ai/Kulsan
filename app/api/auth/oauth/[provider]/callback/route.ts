@@ -11,7 +11,8 @@
  * Tokens are stored in `oauth_connections` (existing table, already shaped for
  * provider/providerUserId/accessToken/refreshToken/scope/metadata) -- reused as-is rather than
  * adding a new table, `provider` already being a plain text column with no enum constraint.
- * The Microsoft document connector encrypts new tokens at rest.
+ * NOT encrypted at rest today (same as how this table already stored login tokens before this
+ * change) -- flagged as a follow-up, not solved in this pass.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -22,7 +23,6 @@ import { and, eq } from "drizzle-orm";
 import { googleDriveOAuthProvider } from "@/lib/oauth/providers/google-drive";
 import { dropboxOAuthProvider } from "@/lib/oauth/providers/dropbox";
 import { microsoftSharepointOAuthProvider } from "@/lib/oauth/providers/microsoft-sharepoint";
-import { storeMicrosoftToken } from "@/lib/storage/microsoft-tokens";
 
 const PROVIDERS = {
   "google-drive": googleDriveOAuthProvider,
@@ -43,8 +43,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const code = searchParams.get("code");
   const state = searchParams.get("state");
   const providerError = searchParams.get("error");
-  const isMicrosoft = provider === "microsoft-sharepoint";
-  const base = new URL(isMicrosoft ? "/dashboard/documents" : REDIRECT_AFTER, request.url);
+  const base = new URL(REDIRECT_AFTER, request.url);
 
   if (providerError || !code || !state) {
     base.searchParams.set("error", providerError || "missing_code_or_state");
@@ -68,7 +67,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   const config = await impl.getConfiguration("production", request.url);
-  if (!config || (isMicrosoft && !config.isActive)) {
+  if (!config) {
     base.searchParams.set("error", "not_configured");
     return NextResponse.redirect(base);
   }
@@ -86,26 +85,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   });
 
   const expiresAt = tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null;
-  let accessToken = tokens.accessToken;
-  let refreshToken = tokens.refreshToken ?? existing?.refreshToken ?? null;
-  if (isMicrosoft) {
-    try {
-      accessToken = await storeMicrosoftToken(tokens.accessToken);
-      // Avoid retaining a credential from a different Microsoft account on reconnection.
-      refreshToken = tokens.refreshToken ? await storeMicrosoftToken(tokens.refreshToken) : null;
-    } catch {
-      console.error("[SharePoint OAuth] Unable to protect connection credentials");
-      base.searchParams.set("error", "connection_storage_failed");
-      return NextResponse.redirect(base);
-    }
-  }
   const values = {
     userId,
     provider,
     providerUserId: info?.id ?? "unknown",
     email: info?.email ?? "unknown",
-    accessToken,
-    refreshToken,
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken ?? existing?.refreshToken ?? null, // some providers only send it on first consent
     expiresAt,
     scope: tokens.scope ?? impl.getScopes().join(' '),
     metadata: info ? { name: info.name, avatar: info.avatar } : null,

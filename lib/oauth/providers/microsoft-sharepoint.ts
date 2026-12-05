@@ -26,7 +26,7 @@ export class MicrosoftSharepointOAuthProvider extends BaseOAuthProvider {
   }
 
   getAuthorizationUrl(config: OAuthConfig, state: string): string {
-    const tenant = encodeURIComponent(config.tenant || "organizations");
+    const tenant = (config as any).tenant || "organizations"; // not "common": excludes personal MSA accounts, which cannot have SharePoint via Graph anyway
     const url = new URL(`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/authorize`);
     url.searchParams.set("client_id", config.clientId);
     url.searchParams.set("redirect_uri", config.callbackUrl);
@@ -39,64 +39,42 @@ export class MicrosoftSharepointOAuthProvider extends BaseOAuthProvider {
 
   async exchangeCodeForToken(code: string, config: OAuthConfig): Promise<OAuthTokenResponse | null> {
     try {
-      return await this.requestToken(config, {
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: config.callbackUrl,
+      const tenant = (config as any).tenant || "organizations"; // not "common": excludes personal MSA accounts, which cannot have SharePoint via Graph anyway
+      const response = await fetch(`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: config.clientId,
+          client_secret: config.clientSecret,
+          code,
+          redirect_uri: config.callbackUrl,
+          grant_type: "authorization_code",
+          scope: this.getScopes().join(' '),
+        }).toString(),
       });
-    } catch {
-      console.error("[SharePoint OAuth] Code exchange failed");
+      if (!response.ok) {
+        console.error(`❌ [SharePoint OAuth] Token exchange failed: ${response.status}`, await response.text());
+        return null;
+      }
+      const data = await response.json();
+      if (!data.access_token) return null;
+      return {
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        tokenType: data.token_type,
+        expiresIn: data.expires_in,
+        scope: data.scope,
+      };
+    } catch (error) {
+      console.error("❌ [SharePoint OAuth] Error exchanging code:", error);
       return null;
     }
-  }
-
-  async refreshAccessToken(refreshToken: string, config: OAuthConfig): Promise<OAuthTokenResponse | null> {
-    return this.requestToken(config, { grant_type: "refresh_token", refresh_token: refreshToken });
-  }
-
-  private async requestToken(config: OAuthConfig, grant: Record<string, string>): Promise<OAuthTokenResponse | null> {
-    const tenant = encodeURIComponent(config.tenant || "organizations");
-    const response = await fetch(`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        ...grant,
-        client_id: config.clientId,
-        client_secret: config.clientSecret,
-        scope: this.getScopes().join(" "),
-      }),
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) {
-      if (response.status === 400) {
-        const error: { error?: string } = await response.json();
-        if (error.error === "invalid_grant" || error.error === "interaction_required") return null;
-      }
-      throw new Error(`Microsoft token request failed (${response.status})`);
-    }
-
-    const data = await response.json();
-    if (typeof data.access_token !== "string" || !data.access_token) {
-      throw new Error("Microsoft returned an invalid token response");
-    }
-    return {
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token,
-      tokenType: data.token_type,
-      expiresIn: data.expires_in,
-      scope: data.scope,
-    };
   }
 
   async getUserInfo(accessToken: string): Promise<OAuthUserInfo | null> {
     try {
       const res = await fetch("https://graph.microsoft.com/v1.0/me", {
         headers: { Authorization: `Bearer ${accessToken}` },
-        cache: "no-store",
-        redirect: "error",
-        signal: AbortSignal.timeout(5_000),
       });
       if (!res.ok) return null;
       const data = await res.json();
