@@ -100,6 +100,15 @@ export const dashboardPages: SearchElement[] = [
     requiresAuth: true
   },
   {
+    name: "Connectors",
+    path: "/dashboard/connectors",
+    category: "Account",
+    section: "dashboard",
+    keywords: ["connectors", "notion", "github", "drive", "microsoft", "integrations"],
+    description: "Connect your document sources",
+    requiresAuth: true
+  },
+  {
     name: "Payments & Billing",
     path: "/dashboard/payments",
     category: "Finance",

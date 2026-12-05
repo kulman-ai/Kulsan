@@ -21,6 +21,7 @@ import {
   Headphones,
   Layers,
   LayoutGrid,
+  Plug,
   FolderOpen,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -39,6 +40,12 @@ const catalogueItem = {
   name: "Catalog",
   href: "/dashboard",
   icon: LayoutGrid,
+}
+
+const connectorsItem = {
+  name: "Connectors",
+  href: "/dashboard/connectors",
+  icon: Plug,
 }
 
 /** Account management sub-menus (collapsible section) */
@@ -227,6 +234,7 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
   const serviceItems: NavItem[] = [
     catalogueItem,
     { name: "Documents", href: "/dashboard/documents", icon: FolderOpen },
+    connectorsItem,
   ]
 
   return (
