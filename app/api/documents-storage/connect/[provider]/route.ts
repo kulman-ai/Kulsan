@@ -13,11 +13,13 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { googleDriveOAuthProvider } from "@/lib/oauth/providers/google-drive";
 import { dropboxOAuthProvider } from "@/lib/oauth/providers/dropbox";
 import { microsoftSharepointOAuthProvider } from "@/lib/oauth/providers/microsoft-sharepoint";
+import { notionOAuthProvider } from "@/lib/oauth/providers/notion";
 
 const PROVIDERS = {
   "google-drive": googleDriveOAuthProvider,
   "dropbox": dropboxOAuthProvider,
   "microsoft-sharepoint": microsoftSharepointOAuthProvider,
+  "notion": notionOAuthProvider,
 } as const;
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {

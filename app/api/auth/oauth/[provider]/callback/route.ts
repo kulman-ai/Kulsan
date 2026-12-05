@@ -12,7 +12,7 @@
  * provider/providerUserId/accessToken/refreshToken/scope/metadata) -- reused as-is rather than
  * adding a new table, `provider` already being a plain text column with no enum constraint.
  * NOT encrypted at rest today (same as how this table already stored login tokens before this
- * change) -- flagged as a follow-up, not solved in this pass.
+ * change) -- flagged as a follow-up, not solved in this pass. Exception: Notion tokens are encrypted.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -23,14 +23,17 @@ import { and, eq } from "drizzle-orm";
 import { googleDriveOAuthProvider } from "@/lib/oauth/providers/google-drive";
 import { dropboxOAuthProvider } from "@/lib/oauth/providers/dropbox";
 import { microsoftSharepointOAuthProvider } from "@/lib/oauth/providers/microsoft-sharepoint";
+import { notionOAuthProvider } from "@/lib/oauth/providers/notion";
+import { encrypt } from "@/lib/email/utils/encryption";
 
 const PROVIDERS = {
   "google-drive": googleDriveOAuthProvider,
   "dropbox": dropboxOAuthProvider,
   "microsoft-sharepoint": microsoftSharepointOAuthProvider,
+  "notion": notionOAuthProvider,
 } as const;
 
-const REDIRECT_AFTER = "/dashboard/documents/connections";
+const REDIRECT_AFTER = "/dashboard/connectors";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
   const { provider } = await params;
@@ -44,6 +47,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const state = searchParams.get("state");
   const providerError = searchParams.get("error");
   const base = new URL(REDIRECT_AFTER, request.url);
+  base.searchParams.set("provider", provider);
 
   if (providerError || !code || !state) {
     base.searchParams.set("error", providerError || "missing_code_or_state");
@@ -78,11 +82,31 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.redirect(base);
   }
 
-  const info = await impl.getUserInfo(tokens.accessToken);
+  const isNotion = provider === "notion";
+  const info = isNotion
+    ? notionOAuthProvider.userInfoFromToken(tokens)
+    : await impl.getUserInfo(tokens.accessToken);
 
   const existing = await db.query.oauthConnections.findFirst({
     where: and(eq(oauthConnections.userId, userId), eq(oauthConnections.provider, provider)),
   });
+
+  let metadata: Record<string, unknown> | null = info ? { name: info.name, avatar: info.avatar } : null;
+  if (isNotion) {
+    const ws = notionOAuthProvider.workspaceFromToken(tokens);
+    metadata = {
+      name: info?.name ?? null,
+      workspace_id: ws.workspaceId,
+      workspace_name: ws.workspaceName,
+      workspace_icon: ws.workspaceIcon,
+    };
+  }
+
+  // Only Notion tokens are encrypted: other providers' rows are still read in plaintext elsewhere.
+  const accessToken = isNotion ? await encrypt(tokens.accessToken) : tokens.accessToken;
+  const newRefresh = tokens.refreshToken
+    ? (isNotion ? await encrypt(tokens.refreshToken) : tokens.refreshToken)
+    : null;
 
   const expiresAt = tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null;
   const values = {
@@ -90,11 +114,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     provider,
     providerUserId: info?.id ?? "unknown",
     email: info?.email ?? "unknown",
-    accessToken: tokens.accessToken,
-    refreshToken: tokens.refreshToken ?? existing?.refreshToken ?? null, // some providers only send it on first consent
+    accessToken,
+    refreshToken: newRefresh ?? existing?.refreshToken ?? null, // some providers only send it on first consent
     expiresAt,
     scope: tokens.scope ?? impl.getScopes().join(' '),
-    metadata: info ? { name: info.name, avatar: info.avatar } : null,
+    metadata,
     isActive: true,
     updatedAt: new Date(),
   };
@@ -105,7 +129,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     await db.insert(oauthConnections).values(values);
   }
 
-  const response = NextResponse.redirect(base);
+  const success = new URL(REDIRECT_AFTER, request.url);
+  success.searchParams.set("connected", provider);
+  const response = NextResponse.redirect(success);
   response.cookies.delete(`storage_connect_nonce_${provider}`);
   return response;
 }
