@@ -158,6 +158,15 @@ export async function normalizeOdooUrl(raw: string): Promise<string> {
 function post(url: string, body: unknown, headers: Record<string, string> = {}): Promise<{ status: number; data: any }> {
   const payload = JSON.stringify(body)
   return new Promise((resolve, reject) => {
+    let settled = false
+    const fail = (err: NodeJS.ErrnoException) => {
+      if (settled) return
+      settled = true
+      clearTimeout(deadline)
+      if (err instanceof OdooError) return reject(err)
+      if (err.code === "EPRIVATE") return reject(new OdooError("This Odoo address points to a private network"))
+      reject(new OdooError("Odoo did not answer. Check the address and that your Odoo is online.", 502))
+    }
     const req = httpsRequest(
       url,
       {
@@ -174,19 +183,23 @@ function post(url: string, body: unknown, headers: Record<string, string> = {}):
           if (size > MAX_RESPONSE_BYTES) req.destroy(new OdooError("Odoo sent too much data at once.", 502))
           else chunks.push(chunk)
         })
+        res.on("error", fail)
+        res.on("aborted", () => fail(new Error("aborted")))
         res.on("end", () => {
+          if (settled) return
+          settled = true
+          clearTimeout(deadline)
           let data: any = null
           try { data = JSON.parse(Buffer.concat(chunks).toString("utf8")) } catch { data = null }
           resolve({ status: res.statusCode ?? 0, data })
         })
       },
     )
+    // Overall deadline: the socket idle timeout alone can be kept alive by a slow drip of bytes.
+    const deadline = setTimeout(() => req.destroy(new OdooError("Odoo did not answer in time. Try again.", 504)), TIMEOUT_MS)
     req.on("timeout", () => req.destroy(new OdooError("Odoo did not answer in time. Try again.", 504)))
-    req.on("error", (err: NodeJS.ErrnoException) => {
-      if (err instanceof OdooError) return reject(err)
-      if (err.code === "EPRIVATE") return reject(new OdooError("This Odoo address points to a private network"))
-      reject(new OdooError("Odoo did not answer. Check the address and that your Odoo is online.", 502))
-    })
+    req.on("error", fail)
+    req.on("close", () => fail(new Error("closed")))
     req.end(payload)
   })
 }
