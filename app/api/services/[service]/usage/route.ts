@@ -5,7 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { serviceApiRepository } from '@/lib/services';
-import { getCurrentUser } from '@/lib/auth/server';
+import { getCurrentUser, isAdmin } from '@/lib/auth/server';
 
 export async function GET(
   request: NextRequest,
@@ -15,6 +15,10 @@ export async function GET(
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    // Service configs hold every third-party secret: admins only.
+    if (!(await isAdmin(user.userId))) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     await params; // await params even if not used
