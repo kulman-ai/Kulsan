@@ -4,6 +4,7 @@
  */
 
 import { serviceApiRepository } from './repository';
+import { verifyNotionClient } from '@/lib/oauth/providers/notion';
 import type {
   StripeConfig,
   PayPalConfig,
@@ -243,6 +244,12 @@ export async function testServiceConnection(serviceName: string, environment: Se
           };
         }
         return { success: true, message: `Accès confirmé à ${gh.repo}` };
+      }
+
+      case 'notion': {
+        const notion = await serviceApiRepository.getConfig('notion', environment);
+        const cfg = (notion?.config ?? {}) as { clientId?: string; clientSecret?: string };
+        return await verifyNotionClient(cfg.clientId, cfg.clientSecret);
       }
 
       default:
