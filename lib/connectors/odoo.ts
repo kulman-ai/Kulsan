@@ -580,13 +580,29 @@ export async function readOdooFinancePolicy(session: OdooSession) {
 
 export type OdooFinancePolicy = Awaited<ReturnType<typeof readOdooFinancePolicy>>
 
-export async function readOdooQuoteMargins(session: OdooSession, policy: OdooFinancePolicy, filters: OdooSearchFilters, reference?: string, ids?: number[]) {
+export interface OdooQuoteAmounts {
+  amountExclTax: number
+  directCost: number
+  currency?: string
+}
+
+export async function readOdooQuoteMargins(
+  session: OdooSession,
+  policy: OdooFinancePolicy,
+  filters: OdooSearchFilters,
+  selection: { reference?: string; ids?: number[]; amounts?: OdooQuoteAmounts } = {},
+) {
+  const { reference, ids, amounts } = selection
   const parsed = odooSearchSchema.safeParse({ ...filters, resource: "quotes" })
   if (!parsed.success) throw new OdooError(parsed.error.issues[0]?.message ?? "Invalid quote filters.", 400)
   const domain = [...searchDomain(parsed.data), ["company_id", "=", policy.companyId]]
   if (ids) domain.push(["id", "in", ids])
   else if (reference) domain.push("|", ["name", "=", reference], ["client_order_ref", "=", reference])
   else if (!filters.status) domain.push(["state", "!=", "cancel"])
+  if (amounts) {
+    domain.push(["amount_untaxed", ">=", amounts.amountExclTax - 0.005], ["amount_untaxed", "<", amounts.amountExclTax + 0.005])
+    if (amounts.currency) domain.push(["currency_id.name", "=", amounts.currency])
+  }
   const fields = ["name", "client_order_ref", "partner_id", "date_order", "state", "currency_id", "amount_untaxed", "margin"]
   const raw = await searchRead(session, "quotes", domain, fields, reference ? 2 : TOTALS_CAP + 1)
   if (reference && raw.length > 1) throw new OdooError("Several Odoo quotes share this reference. Ask for the exact Odoo document number.", 409)
@@ -596,8 +612,9 @@ export async function readOdooQuoteMargins(session: OdooSession, policy: OdooFin
     const currency = compactValue(record.currency_id)
     if (typeof id !== "number" || typeof untaxed !== "number" || untaxed <= 0 ||
         typeof margin !== "number" || !Number.isFinite(untaxed) || !Number.isFinite(margin) || typeof currency !== "string") return []
+    if (amounts && round2(untaxed - margin) !== amounts.directCost) return []
     const pct = Math.round((margin / untaxed) * 1e8) / 1e6
-    const verdict = pct < policy.minimum ? "below_minimum" : pct > policy.maximum ? "above_maximum" : "within_limits"
+    const verdict: "below_minimum" | "above_maximum" | "within_limits" = pct < policy.minimum ? "below_minimum" : pct > policy.maximum ? "above_maximum" : "within_limits"
     return [{
       id,
       name: compactValue(record.name),

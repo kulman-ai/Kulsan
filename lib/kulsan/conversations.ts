@@ -176,7 +176,7 @@ async function resolveReferences(ctx: KulsanContext, saved: (RawCards | null)[])
           if (policyRefs.has(doc.id)) docs.set(doc.id, doc)
           for (let i = 0; i < marginRefs.length; i += ODOO_CHUNK) {
             const chunk = marginRefs.slice(i, i + ODOO_CHUNK)
-            const { rows } = await readOdooQuoteMargins(session, policy, {}, undefined, chunk.map((r) => r.odoo.recordId))
+            const { rows } = await readOdooQuoteMargins(session, policy, {}, { ids: chunk.map((r) => r.odoo.recordId) })
             for (const { id, ...record } of rows) {
               const ref = chunk.find((r) => r.odoo.recordId === id)
               if (ref) docs.set(ref.id, odooSheetDoc(ref.id, "Quote margin", record, "Quote margin", ref.odoo))
