@@ -1,7 +1,7 @@
 // Puts the "Atelier Morel" demo back to the start of the jury scenario: margin rule at 30 % (v1) only,
 // no conversation, no card or quote created during a rehearsal. Documents, other rules and seeded cards stay.
 // Run before each demo: npx tsx scripts/reset-kulsan-demo.ts
-import { and, eq, inArray, isNull, ne, or } from "drizzle-orm"
+import { and, eq, inArray, isNull, like, ne, or } from "drizzle-orm"
 import { db } from "../db"
 import { companies, harnessRules, knowledgeItems, kulsanConversations, kulsanProjects, quotes, users } from "../db/schema"
 
@@ -29,10 +29,10 @@ async function main() {
     .set({ status: "active", value: 30, archivedAt: null })
     .where(eq(harnessRules.id, v1.id))
 
-  // Seeded cards always carry a sourceRef; cards proposed in the chat during a rehearsal do not.
+  // Cards proposed in the chat during a rehearsal have no sourceRef or "My Kulsan chat"; seeded ones have their own.
   const cards = await db
     .delete(knowledgeItems)
-    .where(and(eq(knowledgeItems.companyId, companyId), or(isNull(knowledgeItems.sourceRef), eq(knowledgeItems.status, "proposed"))))
+    .where(and(eq(knowledgeItems.companyId, companyId), or(isNull(knowledgeItems.sourceRef), like(knowledgeItems.sourceRef, "My Kulsan%"), eq(knowledgeItems.status, "proposed"))))
     .returning({ id: knowledgeItems.id })
 
   const members = (await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId))).map((u) => u.id)
