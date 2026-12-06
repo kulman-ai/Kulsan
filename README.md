@@ -1,5 +1,7 @@
 # NeoSaaS 🚀
 
+> **Jury Vibe Coding Arena II : voir [README-JURY.md](./README-JURY.md) (KULSAN, construit sur ce socle NeoSaaS).**
+
 ![NeoSaaS Logo](https://avatars.githubusercontent.com/u/215877912?s=48&v=4)
 
 > Full-stack multi-tenant SaaS boilerplate — authentication, user management, payments, and transactional emails out of the box.

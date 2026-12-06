@@ -13,7 +13,10 @@ import { RULE_KEYS, RULE_LABELS, VERDICT_LABELS } from "./rules"
 import type { AskHistoryMessage, AskMode, AskPanelItem, AskResponse, AskSource, KnownItem, LeaderAnswer, OdooRecordRef, ReaderDoc, TraceRef, TraceStep } from "./types"
 
 const MAX_ROUNDS = 5
-const CALL_TIMEOUT_MS = 30_000
+// The leader answer (sources, missing data, actions) regularly needs more than 30 s once the memory holds full documents.
+const CALL_TIMEOUT_MS = 50_000
+// The leader JSON (diagnosis, sources, missing data, actions) is cut off at 1600 tokens and then fails to parse.
+const LEADER_CALL = { timeoutMs: 75_000, maxTokens: 3500 }
 const ROUTING_TIMEOUT_MS = 6_000
 const MAX_HISTORY = 12
 const MAX_PROPOSALS = 1
@@ -46,7 +49,18 @@ interface ChatResponse {
   choices?: { message?: { content?: string | null; tool_calls?: ToolCall[] } }[]
 }
 
+// The LiteLLM gateway answers 503/429 or stalls for a few seconds under load: one retry keeps a demo answer alive.
 async function chat(config: NonNullable<ReturnType<typeof llmConfig>>, messages: ChatMessage[], lastRound: boolean, tools: readonly unknown[], options?: { timeoutMs: number; maxTokens: number }) {
+  try {
+    return await chatOnce(config, messages, lastRound, tools, options)
+  } catch (error) {
+    if (!(error instanceof AgentError) || options?.timeoutMs === ROUTING_TIMEOUT_MS) throw error
+    await new Promise((r) => setTimeout(r, 1500))
+    return chatOnce(config, messages, lastRound, tools, options)
+  }
+}
+
+async function chatOnce(config: NonNullable<ReturnType<typeof llmConfig>>, messages: ChatMessage[], lastRound: boolean, tools: readonly unknown[], options?: { timeoutMs: number; maxTokens: number }) {
   let res: Response
   try {
     res = await fetch(`${config.baseUrl}/chat/completions`, {
@@ -405,7 +419,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
   const maxRounds = leader ? MAX_ROUNDS + 1 : MAX_ROUNDS
   let text = ""
   for (let round = 1; round <= maxRounds; round++) {
-    const reply = await chat(config, messages, round === maxRounds, tools)
+    const reply = await chat(config, messages, round === maxRounds, tools, leader ? LEADER_CALL : undefined)
     const calls = reply.tool_calls ?? []
     if (calls.length === 0 || round === maxRounds) {
       text = reply.content?.trim() ?? ""
@@ -444,7 +458,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
 
   // Some models return an empty final turn after tool calls: ask once more for the written answer.
   if (!text && messages.some((m) => m.role === "tool")) {
-    const retry = await chat(config, [...messages, { role: "user", content: "Write your final answer now, using only the tool results above. Do not call any tool." }], true, tools)
+    const retry = await chat(config, [...messages, { role: "user", content: "Write your final answer now, using only the tool results above. Do not call any tool." }], true, tools, leader ? LEADER_CALL : undefined)
     text = retry.content?.trim() ?? ""
   }
   if (!text) text = "I could not put an answer together this time. Could you rephrase your question?"
