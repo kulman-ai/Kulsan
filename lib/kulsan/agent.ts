@@ -7,6 +7,7 @@ import { enabledAgentIds } from "./agents-store"
 import { getHarnessVersion } from "./harness"
 import { can } from "./permissions"
 import { isFinanceQuestion } from "./finance-intent"
+import type { QuoteAmounts } from "./quote-amounts"
 import { litellmTags, recordUsage, type UsageMeta } from "./usage"
 import { KNOWLEDGE_KINDS, listCompanyKnowledge, proposeKnowledge, retrieveKnowledge, type KulsanContext } from "./knowledge"
 import { buildLeaderPrompt, buildSystemPrompt, FINANCE_TOOLS, KULSAN_TOOLS, LEADER_TOOLS } from "./prompt"
@@ -108,13 +109,21 @@ const proposeArgs = z.object({
   onlyAuthorKnows: z.boolean().optional(),
 })
 const retrieveArgs = z.object({ query: z.string().trim().min(1).max(300) })
-const quoteArgs = z.object({
-  scope: z.enum(["quote", "portfolio"]),
-  reference: z.string().trim().min(1).max(100).optional(),
-  status: z.enum(["draft", "sent", "sale", "cancel"]).optional(),
-  dateFrom: z.string().optional(),
-  dateTo: z.string().optional(),
-}).refine((value) => value.scope === "quote" ? Boolean(value.reference) : !value.reference)
+const quoteArgs = z.discriminatedUnion("scope", [
+  z.object({ scope: z.literal("quote"), reference: z.string().trim().min(1).max(100) }),
+  z.object({
+    scope: z.literal("amounts"),
+    amountExclTax: z.number().positive(),
+    directCost: z.number().nonnegative(),
+    currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+  }),
+  z.object({
+    scope: z.literal("portfolio"),
+    status: z.enum(["draft", "sent", "sale", "cancel"]).optional(),
+    dateFrom: z.string().optional(),
+    dateTo: z.string().optional(),
+  }),
+])
 const odooArgs = z.object({
   resource: z.enum(["customers", "quotes", "invoices", "products"]),
   text: z.string().optional(),
@@ -151,6 +160,70 @@ export function odooPolicyDoc(policy: OdooFinancePolicy): SheetDoc {
     policy_version: policy.version,
   }, "Margin policy")
 }
+
+
+export async function checkOdooQuoteAmounts(ctx: KulsanContext, input: QuoteAmounts, quoteAgentEnabled: boolean): Promise<AskResponse> {
+  const french = input.locale === "fr"
+  const answer = (message: string, sources: AskSource[] = [], docs: ReaderDoc[] = []): AskResponse => ({
+    message, sources, docs, panel: [], trace: [], harnessVersion: "Odoo", toolsUsed: sources.length ? ["evaluateQuote"] : [],
+  })
+  if (!quoteAgentEnabled || !can(ctx, "quotes.view")) {
+    return answer(french ? "La vérification des devis Odoo est indisponible pour ton compte." : "Odoo quote checking is unavailable for your account.")
+  }
+  try {
+    const session = await loadOdooSession(ctx.userId)
+    if (!session) {
+      return answer(french
+        ? "La connexion Odoo de ta société est indisponible. Dès qu’elle est rétablie, je peux rechercher le devis à partir des deux montants."
+        : "Your company’s Odoo connection is unavailable. Once it’s restored, I can look up the quote using those two amounts.")
+    }
+    const policy = await readOdooFinancePolicy(session)
+    const result = await readOdooQuoteMargins(session, policy, {}, { amounts: input })
+    const policyDoc = odooPolicyDoc(policy)
+    const source = (doc: SheetDoc, n: number): AskSource => ({
+      n, id: doc.id, title: doc.title, author: "Odoo", kind: "odoo", sourceRef: "Odoo", date: null,
+    })
+    const percent = new Intl.NumberFormat(french ? "fr-FR" : "en-GB", { maximumFractionDigits: 2 })
+    const limits = french
+      ? "Politique Odoo [1] — minimum " + percent.format(policy.minimum) + " %, cible " + percent.format(policy.target) + " %, maximum " + percent.format(policy.maximum) + " %."
+      : "Odoo policy [1] — minimum " + percent.format(policy.minimum) + "%, target " + percent.format(policy.target) + "%, maximum " + percent.format(policy.maximum) + "%."
+    const docs: SheetDoc[] = [policyDoc]
+    if (!result.rows.length) {
+      const intro = french
+        ? (result.complete ? "Aucun devis Odoo actif ne correspond exactement à ces deux montants." : "Aucune correspondance exacte parmi les devis Odoo parcourus. La recherche est incomplète.")
+        : (result.complete ? "No active Odoo quote matches both amounts exactly." : "No exact match was found in the Odoo quotes checked. The search is incomplete.")
+      return answer(intro + "\n\n" + limits, docs.map((doc, i) => source(doc, i + 1)), docs)
+    }
+    const matched = result.rows.slice(0, 5).map(({ id, ...row }, index) => {
+      const doc = odooSheetDoc("odoo:quote-margin:" + id, "Quote margin", row, "Quote margin", { resource: "quotes", recordId: id })
+      docs.push(doc)
+      const money = new Intl.NumberFormat(french ? "fr-FR" : "en-GB", { style: "currency", currency: row.currency })
+      const gross = percent.format(row.gross_margin_percent)
+      const detail = french
+        ? money.format(row.amount_untaxed) + " HT, " + money.format(row.direct_cost) + " de coût direct, marge brute " + gross + " %."
+        : money.format(row.amount_untaxed) + " excl. tax, " + money.format(row.direct_cost) + " direct cost, " + gross + "% gross margin."
+      return "- " + doc.title + " [" + (index + 2) + "] — " + detail
+    })
+    const intro = result.evaluated === 1 && result.complete
+      ? (french ? "J’ai retrouvé le devis dans Odoo à partir des deux montants." : "I found the quote in Odoo using both amounts.")
+      : (french ? "Voici les devis Odoo qui correspondent aux deux montants." : "These Odoo quotes match both amounts.")
+    const verdicts = {
+      below_minimum: french ? "La marge est sous le minimum." : "The margin is below the minimum.",
+      above_maximum: french ? "La marge dépasse le maximum." : "The margin is above the maximum.",
+      within_limits: french ? "La marge est dans la plage autorisée." : "The margin is within the allowed range.",
+    }
+    const verdict = result.evaluated === 1 && result.complete ? " " + verdicts[result.rows[0].verdict] : ""
+    const coverage = !result.complete || result.evaluated > matched.length
+      ? (french ? "\n\nLa liste des correspondances affichées est partielle." : "\n\nThe list of matches shown is partial.") : ""
+    return answer(intro + "\n\n" + matched.join("\n") + "\n\n" + limits + verdict + coverage, docs.map((doc, i) => source(doc, i + 1)), docs)
+  } catch (error) {
+    if (!(error instanceof OdooError)) throw error
+    return answer(french
+      ? "Odoo n’a pas permis de vérifier ces montants. Vérifie que le compte intégré peut lire les marges et la politique de la société."
+      : "Odoo could not verify those amounts. Check that the connected account can read quote margins and the company policy.")
+  }
+}
+
 
 const contradictionArgs = z.object({ topic: z.string().trim().min(1).max(200), a: z.coerce.number().int(), b: z.coerce.number().int() })
 
@@ -325,7 +398,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
         const quote = name === "evaluateQuote"
         if (!can(ctx, quote ? "quotes.view" : "harness.view")) return { error: "Your role cannot read these Odoo figures." }
         const parsed = quote ? quoteArgs.safeParse(args) : null
-        if (parsed && !parsed.success) return { error: "For an individual quote, provide its exact Odoo reference. Choose portfolio only for a portfolio analysis." }
+        if (parsed && !parsed.success) return { error: "Use a reference, both labelled amounts, or portfolio filters, depending on the request." }
         const session = await loadSession()
         if (!session) return { error: "Odoo is not connected. Connect Odoo in Connectors to read financial data." }
         try {
@@ -339,18 +412,21 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
             outcome("Odoo margin policy read", [policyRef])
             return { n: policyN, source: "Odoo", ...limits }
           }
-          const { reference, scope: _scope, ...filters } = parsed.data
-          describe(reference ? "Checked an Odoo quote by reference" : "Reviewed margins on Odoo quotes and orders")
-          const { rows, ...summary } = await readOdooQuoteMargins(session, policy, filters, reference)
+          const query = parsed.data
+          const filters = query.scope === "portfolio" ? { status: query.status, dateFrom: query.dateFrom, dateTo: query.dateTo } : {}
+          const reference = query.scope === "quote" ? query.reference : undefined
+          const amounts = query.scope === "amounts" ? query : undefined
+          describe(reference ? "Checked an Odoo quote by reference" : amounts ? "Matched Odoo quotes by untaxed amount and direct cost" : "Reviewed margins on Odoo quotes and orders")
+          const { rows, ...summary } = await readOdooQuoteMargins(session, policy, filters, { reference, amounts })
           const refs = [policyRef]
           let quoteN: number | undefined
-          if (reference && rows.length === 1) {
+          if ((reference || amounts) && rows.length === 1) {
             const { id, ...record } = rows[0]
-            const doc = odooSheetDoc("odoo:quote-margin:" + id, "Quote margin", record, reference, { resource: "quotes", recordId: id })
+            const doc = odooSheetDoc("odoo:quote-margin:" + id, "Quote margin", record, reference ?? "Quote margin", { resource: "quotes", recordId: id })
             quoteN = citeOdooDoc(doc)
             refs.push({ id: doc.id, kind: "sheet", label: doc.title })
           } else {
-            const id = "odoo:quote-margins:" + JSON.stringify(filters)
+            const id = "odoo:quote-margins:" + JSON.stringify(query)
             quoteN = sources.find((source) => source.id === id)?.n
             if (quoteN === undefined) {
               quoteN = sources.length + 1
@@ -361,7 +437,9 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
           return {
             n: quoteN, policySource: policyN, source: "Odoo", limits,
             rows: rows.map(({ id: _id, ...row }) => row), ...summary,
-            note: reference && !rows.length ? "No evaluable Odoo quote with that reference." : "Use the supplied totals only, separated by currency. Note any exclusions or incomplete coverage.",
+            note: !rows.length && (reference || amounts)
+              ? "No Odoo quote matched these lookup criteria. Cite the available policy, distinguish it from a document, and do not claim a margin for a missing quote."
+              : "Use the supplied results only, separated by currency. Note incomplete coverage. If more than one document matches, present the Odoo references.",
           }
         } catch (error) {
           if (error instanceof OdooError) return { error: error.message }
@@ -494,8 +572,8 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
     const inFrench = /[àâçéèêëîïôùûüœ]|\b(?:quel\w*|peux|calcule|donne|est|avec|devis|marge|facture|combien|cout|prix)\b/i.test(input.message)
     return {
       message: inFrench
-        ? "Je n’ai pas pu vérifier ces données dans Odoo. Pour vérifier un devis précis, donne-moi sa référence Odoo. Les données et seuils doivent être disponibles dans Connecteurs → Odoo."
-        : "I could not verify these figures in Odoo. For a specific quote, provide its Odoo reference. The data and thresholds must be available in Connectors → Odoo.",
+        ? "Je n’ai pas trouvé de donnée Odoo vérifiable pour cette demande. Pour un devis, je peux faire le rapprochement avec le montant HT et le coût direct."
+        : "I could not verify these figures in Odoo. To match a quote, I can use its untaxed amount and direct cost.",
       sources: [], panel: [], harnessVersion, trace, docs: [], toolsUsed: [...toolsUsed],
     }
   }

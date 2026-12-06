@@ -3,11 +3,12 @@ import { z } from "zod"
 import { getCurrentUser } from "@/lib/auth"
 import { isOfflineDev } from "@/lib/dev/offline-mode"
 import { checkRateLimit } from "@/lib/rate-limit"
-import { AgentError, askKulsan, llmConfig, routeKulsanQuestion } from "@/lib/kulsan/agent"
+import { AgentError, askKulsan, checkOdooQuoteAmounts, llmConfig, routeKulsanQuestion } from "@/lib/kulsan/agent"
 import { enabledAgentIds } from "@/lib/kulsan/agents-store"
 import { agentsUsed, ConversationError, saveExchange } from "@/lib/kulsan/conversations"
 import { getKulsanContext } from "@/lib/kulsan/knowledge"
 import { can } from "@/lib/kulsan/permissions"
+import { parseQuoteAmounts } from "@/lib/kulsan/quote-amounts"
 import type { AskMode, LeaderAnswer } from "@/lib/kulsan/types"
 
 const ASK_RATE_LIMIT = { max: 30, windowMs: 15 * 60 * 1000 }
@@ -29,12 +30,15 @@ export async function POST(request: Request) {
   if (!session) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
   if (isOfflineDev()) return NextResponse.json({ code: "offline", error: "The AI is not configured" }, { status: 503 })
   const config = llmConfig()
-  if (!config) return NextResponse.json({ code: "not_configured", error: "The AI is not configured" }, { status: 503 })
 
   const parsed = bodySchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success || (!parsed.data.message.trim() && parsed.data.attachments.length === 0)) {
     return NextResponse.json({ error: "Write a message or attach a file." }, { status: 400 })
   }
+
+  const { skill, message } = parsed.data
+  const amounts = !skill || skill === "check-quote" ? parseQuoteAmounts(message) : null
+  if (!config && !amounts) return NextResponse.json({ code: "not_configured", error: "The AI is not configured" }, { status: 503 })
 
   try {
     const context = await getKulsanContext()
@@ -61,12 +65,14 @@ export async function POST(request: Request) {
 
     let routedMode: AskMode = mode === "auto" ? "employee" : mode
     let finance = false
-    if (mode === "auto" && input.message.trim() && (!input.skill || input.skill === "ask-memory")) {
+    if (config && !amounts && mode === "auto" && input.message.trim() && (!input.skill || input.skill === "ask-memory")) {
       const route = await routeKulsanQuestion(config, input, { companyId: context.ctx.companyId, userId: context.ctx.userId })
       finance = route.financial
       if (!input.skill && route.strategic && can(context.ctx, "strategy.use") && enabledAgents.has("executive")) routedMode = "leader"
     }
-    const fullAnswer = await askKulsan(context.ctx, { ...input, mode: routedMode, finance })
+    const fullAnswer = amounts
+      ? await checkOdooQuoteAmounts(context.ctx, amounts, enabledAgents.has("quote"))
+      : await askKulsan(context.ctx, { ...input, mode: routedMode, finance })
     const { toolsUsed: _toolsUsed, ...answer } = fullAnswer
     const agents = agentsUsed(fullAnswer, { mode: routedMode })
     let savedId: string | undefined
