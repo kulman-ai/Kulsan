@@ -28,6 +28,7 @@ import {
   UsersRound,
   Bot,
   Activity,
+  LayoutDashboard,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -244,6 +245,7 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
     (access.status === "ready" ? access.isPlatformAdmin || access.permissions.has(permission) : access.status === "unavailable" && !hideWhenUnavailable)
 
   const serviceEntries: { item: NavItem; permission?: Permission; hideWhenUnavailable?: boolean }[] = [
+    { item: { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard } },
     { item: assistantItem },
     { item: { name: "Agents", href: "/dashboard/agents", icon: Bot }, permission: "agents.view", hideWhenUnavailable: true },
     { item: { name: "Company memory", href: "/dashboard/memory", icon: Library }, permission: "brain.view" },
@@ -267,7 +269,7 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
         )}
       >
         <div className={cn("flex h-16 items-center border-b", isCollapsed ? "px-3 justify-center" : "px-6")}>
-          <Link href={assistantItem.href} className="flex items-center gap-2" onClick={handleLinkClick}>
+          <Link href="/dashboard" className="flex items-center gap-2" onClick={handleLinkClick}>
             <BrandMark siteName={siteName} siteNameStyle={siteNameStyle} siteNameHtml={siteNameHtml} logo={logo} showLogo={showLogoInHeader} showSiteName={showSiteNameInHeader} />
           </Link>
           <div className={cn("ml-auto flex items-center", isCollapsed && "hidden")}>
