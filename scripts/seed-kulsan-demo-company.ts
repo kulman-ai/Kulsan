@@ -10,10 +10,11 @@ import { legacyRoleFor, type KulsanRole } from "../lib/kulsan/permissions"
 
 const COMPANY = { name: "Atelier Morel", email: "contact@atelier-morel.demo", city: "Lille" }
 
-const PEOPLE: { key: "leo" | "sophie" | "claire" | "marc"; firstName: string; lastName: string; email: string; position: string; department: string; role: KulsanRole }[] = [
+const PEOPLE: { key: "leo" | "sophie" | "claire" | "marc" | "nadia"; firstName: string; lastName: string; email: string; position: string; department: string; role: KulsanRole }[] = [
   { key: "leo", firstName: "Léo", lastName: "Martin", email: "leo@atelier-morel.demo", position: "Intern", department: "Sales", role: "intern" },
   { key: "sophie", firstName: "Sophie", lastName: "Durand", email: "sophie@atelier-morel.demo", position: "Accountant", department: "Accounting", role: "employee" },
   { key: "claire", firstName: "Claire", lastName: "Petit", email: "claire@atelier-morel.demo", position: "Head of accounting", department: "Accounting", role: "manager" },
+  { key: "nadia", firstName: "Nadia", lastName: "Lefèvre", email: "nadia@atelier-morel.demo", position: "Operations and IT lead", department: "Management", role: "company_admin" },
   { key: "marc", firstName: "Marc", lastName: "Morel", email: "marc@atelier-morel.demo", position: "Director", department: "Management", role: "executive" },
 ]
 
@@ -40,7 +41,7 @@ async function main() {
   if (!company) [company] = await db.insert(companies).values(COMPANY).returning({ id: companies.id })
   const companyId = company.id
 
-  const roleRows = await db.select({ id: roles.id, name: roles.name }).from(roles).where(inArray(roles.name, ["intern", "employee", "manager", "executive", "reader", "writer"]))
+  const roleRows = await db.select({ id: roles.id, name: roles.name }).from(roles).where(inArray(roles.name, ["intern", "employee", "manager", "executive", "company_admin", "reader", "writer"]))
   const roleId = new Map(roleRows.map((r) => [r.name, r.id]))
   if (!roleId.has("intern")) {
     console.error("The KULSAN roles are missing: apply migration 0031 first.")
