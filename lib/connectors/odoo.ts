@@ -71,7 +71,7 @@ export const ODOO_RESOURCES = {
     app: "Sales",
     model: "sale.order",
     domain: [],
-    fields: ["name", "partner_id", "date_order", "amount_untaxed", "amount_total", "state"],
+    fields: ["name", "client_order_ref", "partner_id", "date_order", "amount_untaxed", "amount_total", "currency_id", "state"],
     order: "date_order desc",
   },
   invoices: {
@@ -79,7 +79,7 @@ export const ODOO_RESOURCES = {
     app: "Invoicing",
     model: "account.move",
     domain: [["move_type", "in", ["out_invoice", "out_refund"]]],
-    fields: ["name", "partner_id", "invoice_date", "amount_total", "amount_residual", "payment_state"],
+    fields: ["name", "partner_id", "invoice_date", "state", "move_type", "currency_id", "amount_untaxed", "amount_total", "amount_residual", "payment_state"],
     order: "invoice_date desc",
   },
   products: {
@@ -363,14 +363,14 @@ export async function readOdoo(session: OdooSession, resource: OdooResource, lim
 export const ODOO_STATUSES = {
   customers: [],
   quotes: ["draft", "sent", "sale", "cancel"],
-  invoices: ["unpaid", "not_paid", "partial", "paid", "in_payment"],
+  invoices: ["posted", "draft", "unpaid", "not_paid", "partial", "paid", "in_payment"],
   products: [],
 } as const satisfies Record<OdooResource, readonly string[]>
 
 const SEARCH_SPEC: Record<OdooResource, { textFields: string[]; statusField?: string; dateField?: string; dateIsDatetime?: boolean; amountFields: string[] }> = {
   customers: { textFields: ["name"], amountFields: [] },
-  quotes: { textFields: ["name", "partner_id"], statusField: "state", dateField: "date_order", dateIsDatetime: true, amountFields: ["amount_untaxed", "amount_total"] },
-  invoices: { textFields: ["name", "partner_id"], statusField: "payment_state", dateField: "invoice_date", amountFields: ["amount_total", "amount_residual"] },
+  quotes: { textFields: ["name", "client_order_ref", "partner_id"], statusField: "state", dateField: "date_order", dateIsDatetime: true, amountFields: ["amount_untaxed", "amount_total"] },
+  invoices: { textFields: ["name", "partner_id"], statusField: "payment_state", dateField: "invoice_date", amountFields: ["amount_untaxed", "amount_total", "amount_residual"] },
   products: { textFields: ["name", "default_code"], amountFields: [] },
 }
 
@@ -438,6 +438,34 @@ function compactValue(value: unknown): string | number | boolean | null {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+function searchDomain(f: z.output<typeof odooSearchSchema>): Domain {
+  const { resource } = f
+  const search = SEARCH_SPEC[resource]
+
+  // Prefix notation: the top-level terms are ANDed, "|" applies to the 2 terms after it.
+  const domain: Domain = [...ODOO_RESOURCES[resource].domain]
+  if (f.text) {
+    const terms = search.textFields.map((field) => [field, "ilike", f.text])
+    domain.push(...Array(terms.length - 1).fill("|"), ...terms)
+  }
+  if (f.status && search.statusField) {
+    // "unpaid" = not paid at all or partially paid, so the total owed is summed in code in one query.
+    if (resource === "invoices" && (f.status === "posted" || f.status === "draft")) {
+      domain.push(["state", "=", f.status])
+    } else {
+      if (f.status === "unpaid") domain.push([search.statusField, "in", ["not_paid", "partial"]])
+      else domain.push([search.statusField, "=", f.status])
+      if (resource === "invoices") domain.push(["state", "=", "posted"])
+    }
+  }
+  if (search.dateField) {
+    if (f.dateFrom) domain.push([search.dateField, ">=", search.dateIsDatetime ? `${f.dateFrom} 00:00:00` : f.dateFrom])
+    if (f.dateTo) domain.push([search.dateField, "<=", search.dateIsDatetime ? `${f.dateTo} 23:59:59` : f.dateTo])
+  }
+
+  return domain
+}
+
 /** Filtered read-only search. Throws OdooError(400) when the filters are not allowed. */
 export async function searchOdoo(session: OdooSession, resource: OdooResource, filters: OdooSearchFilters = {}, limit = 10): Promise<OdooSearchResult> {
   const parsed = odooSearchSchema.safeParse({ ...filters, resource, limit })
@@ -445,24 +473,7 @@ export async function searchOdoo(session: OdooSession, resource: OdooResource, f
   const f = parsed.data
   const spec = ODOO_RESOURCES[resource]
   const search = SEARCH_SPEC[resource]
-
-  // Prefix notation: the top-level terms are ANDed, "|" applies to the 2 terms after it.
-  const domain: Domain = [...spec.domain]
-  if (f.text) {
-    const terms = search.textFields.map((field) => [field, "ilike", f.text])
-    domain.push(...Array(terms.length - 1).fill("|"), ...terms)
-  }
-  if (f.status && search.statusField) {
-    // "unpaid" = not paid at all or partially paid, so the total owed is summed in code in one query.
-    if (f.status === "unpaid") domain.push([search.statusField, "in", ["not_paid", "partial"]])
-    else domain.push([search.statusField, "=", f.status])
-    // A draft invoice is not owed yet: payment filters only look at posted invoices.
-    if (resource === "invoices") domain.push(["state", "=", "posted"])
-  }
-  if (search.dateField) {
-    if (f.dateFrom) domain.push([search.dateField, ">=", search.dateIsDatetime ? `${f.dateFrom} 00:00:00` : f.dateFrom])
-    if (f.dateTo) domain.push([search.dateField, "<=", search.dateIsDatetime ? `${f.dateTo} 23:59:59` : f.dateTo])
-  }
+  const domain = searchDomain(f)
 
   const raw = await searchRead(session, resource, domain, spec.fields, f.limit)
   const rows = raw.map((r) => Object.fromEntries(spec.fields.map((field) => [field, compactValue(r[field])])))
@@ -472,14 +483,18 @@ export async function searchOdoo(session: OdooSession, resource: OdooResource, f
   let totals: OdooTotal[] = []
   let totalsComplete = true
   if (search.amountFields.length > 0 && count > 0) {
-    const amountRows = await searchRead(session, resource, domain, [...search.amountFields, "currency_id"], TOTALS_CAP)
+    const amountFields = [...search.amountFields, "currency_id", ...(resource === "invoices" ? ["move_type"] : [])]
+    const amountRows = await searchRead(session, resource, domain, amountFields, TOTALS_CAP)
     totalsComplete = count <= amountRows.length
     const byCurrency = new Map<string, OdooTotal>()
     for (const r of amountRows) {
       const currency = compactValue(r.currency_id)
       const key = typeof currency === "string" ? currency : ""
       const total = byCurrency.get(key) ?? { currency: key || null, sums: Object.fromEntries(search.amountFields.map((a) => [a, 0])) }
-      for (const a of search.amountFields) total.sums[a] += typeof r[a] === "number" ? (r[a] as number) : 0
+      const sign = resource === "invoices" && r.move_type === "out_refund" ? -1 : 1
+      for (const a of search.amountFields) {
+        if (typeof r[a] === "number") total.sums[a] += sign * r[a]
+      }
       byCurrency.set(key, total)
     }
     totals = [...byCurrency.values()].map((t) => ({ currency: t.currency, sums: Object.fromEntries(Object.entries(t.sums).map(([k, v]) => [k, round2(v)])) }))
@@ -501,4 +516,106 @@ export async function readOdooRecords(session: OdooSession, resource: OdooResour
     if (typeof r.id === "number") out.set(r.id, Object.fromEntries(spec.fields.map((field) => [field, compactValue(r[field])])))
   }
   return out
+}
+
+const FINANCE_POLICY_FIELDS = [
+  "x_margin_min",
+  "x_margin_target",
+  "x_margin_max",
+  "x_policy_version",
+] as const
+
+const financePolicySchema = z.object({
+  x_margin_min: z.number().min(0).max(100),
+  x_margin_target: z.number().min(0).max(100),
+  x_margin_max: z.number().min(0).max(100),
+  x_policy_version: z.number().int().positive(),
+}).refine((p) => p.x_margin_min <= p.x_margin_target && p.x_margin_target <= p.x_margin_max)
+
+/** Reads the policy of the Odoo account’s company, without access to the company settings model. */
+export async function readOdooFinancePolicy(session: OdooSession) {
+  const url = await normalizeOdooUrl(session.url)
+  const active = { ...session, url }
+  const model = "x_kulsan_finance_policy"
+  const fields = [...FINANCE_POLICY_FIELDS]
+  const read = async (target: "res.users" | typeof model, method: "read" | "search_read", args: unknown[], kwargs: Record<string, unknown>, body: Record<string, unknown>) => {
+    if (session.api === "jsonrpc") {
+      return await jsonrpc(url, "object", "execute_kw", [session.db, session.uid, session.apiKey, target, method, args, kwargs]) as unknown
+    }
+    const { status, data } = await json2(active, target, method, body)
+    if (status === 401) throw credentialsRefused()
+    if (status === 403) throw accessDenied()
+    if (status !== 200 || !Array.isArray(data)) throw new OdooError("The company finance settings could not be read in Odoo.", 502)
+    return data as unknown
+  }
+  const userFields = ["company_id"]
+  const users = await read("res.users", "read", [[session.uid]], { fields: userFields }, { ids: [session.uid], fields: userFields })
+  const userSchema = z.array(z.object({ company_id: z.tuple([z.number().int().positive(), z.string()]) })).length(1)
+  const user = userSchema.safeParse(users)
+  if (!user.success) throw accessDenied()
+  const [companyId, company] = user.data[0].company_id
+  const domain = [["x_company_id", "=", companyId]]
+  const records = await read(model, "search_read", [domain], { fields, limit: 2 }, { domain, fields, limit: 2 })
+  const policy = z.array(financePolicySchema).length(1).safeParse(records)
+  if (!policy.success) throw new OdooError("The margin settings are missing, ambiguous or invalid in Odoo.", 422)
+  const [current] = policy.data
+  return { companyId, company, minimum: current.x_margin_min, target: current.x_margin_target, maximum: current.x_margin_max, version: current.x_policy_version }
+}
+
+export type OdooFinancePolicy = Awaited<ReturnType<typeof readOdooFinancePolicy>>
+
+export async function readOdooQuoteMargins(session: OdooSession, policy: OdooFinancePolicy, filters: OdooSearchFilters, reference?: string, ids?: number[]) {
+  const parsed = odooSearchSchema.safeParse({ ...filters, resource: "quotes" })
+  if (!parsed.success) throw new OdooError(parsed.error.issues[0]?.message ?? "Invalid quote filters.", 400)
+  const domain = [...searchDomain(parsed.data), ["company_id", "=", policy.companyId]]
+  if (ids) domain.push(["id", "in", ids])
+  else if (reference) domain.push("|", ["name", "=", reference], ["client_order_ref", "=", reference])
+  else if (!filters.status) domain.push(["state", "!=", "cancel"])
+  const fields = ["name", "client_order_ref", "partner_id", "date_order", "state", "currency_id", "amount_untaxed", "margin"]
+  const raw = await searchRead(session, "quotes", domain, fields, reference ? 2 : TOTALS_CAP + 1)
+  if (reference && raw.length > 1) throw new OdooError("Several Odoo quotes share this reference. Ask for the exact Odoo document number.", 409)
+  const complete = raw.length <= TOTALS_CAP
+  const rows = raw.slice(0, TOTALS_CAP).flatMap((record) => {
+    const { id, amount_untaxed: untaxed, margin } = record
+    const currency = compactValue(record.currency_id)
+    if (typeof id !== "number" || typeof untaxed !== "number" || untaxed <= 0 ||
+        typeof margin !== "number" || !Number.isFinite(untaxed) || !Number.isFinite(margin) || typeof currency !== "string") return []
+    const pct = Math.round((margin / untaxed) * 1e8) / 1e6
+    const verdict = pct < policy.minimum ? "below_minimum" : pct > policy.maximum ? "above_maximum" : "within_limits"
+    return [{
+      id,
+      name: compactValue(record.name),
+      reference: compactValue(record.client_order_ref),
+      customer: compactValue(record.partner_id),
+      date: compactValue(record.date_order),
+      state: compactValue(record.state),
+      currency,
+      amount_untaxed: untaxed,
+      direct_cost: round2(untaxed - margin),
+      gross_margin: margin,
+      gross_margin_percent: round2(pct),
+      verdict,
+    }]
+  })
+  const groups = new Map<string, { amount: number; margin: number; quotes: number; belowMinimum: number; aboveMaximum: number }>()
+  for (const row of rows) {
+    const group = groups.get(row.currency) ?? { amount: 0, margin: 0, quotes: 0, belowMinimum: 0, aboveMaximum: 0 }
+    group.amount += row.amount_untaxed
+    group.margin += row.gross_margin
+    group.quotes++
+    group.belowMinimum += Number(row.verdict === "below_minimum")
+    group.aboveMaximum += Number(row.verdict === "above_maximum")
+    groups.set(row.currency, group)
+  }
+  return {
+    rows: rows.slice(0, 20),
+    totals: [...groups].map(([currency, group]) => ({
+      currency, quotes: group.quotes, amountUntaxed: round2(group.amount),
+      grossMargin: round2(group.margin), grossMarginPercent: round2(group.margin / group.amount * 100),
+      belowMinimum: group.belowMinimum, aboveMaximum: group.aboveMaximum,
+    })),
+    evaluated: rows.length,
+    excluded: Math.min(raw.length, TOTALS_CAP) - rows.length,
+    complete,
+  }
 }

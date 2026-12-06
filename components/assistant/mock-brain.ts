@@ -1,5 +1,5 @@
-import { BookOpen, Calculator, Search, Wrench } from "lucide-react"
-import { OFFLINE_DEMO_RULE as ACTIVE_RULE } from "@/lib/kulsan/rules"
+import { BookOpen, Search, Wrench } from "lucide-react"
+import { isFinanceQuestion } from "@/lib/kulsan/finance-intent"
 import type { ReaderDoc, TraceStep } from "@/lib/kulsan/types"
 import type { Attachment, DraftCard, DiagnosticDetails, Skill, Source } from "./types"
 
@@ -19,13 +19,6 @@ export const COMPANY_CARDS = {
   transportOut: known("kc-transport-out", "Transport is billed apart", "Julie Bernard", "Sales", "2026-08-21", "Transport is left out of the direct cost and billed as a separate line."),
 }
 
-const RULE_DOC_ID = `rule:${ACTIVE_RULE.key}:v${ACTIVE_RULE.version}`
-const RULE_DOC: ReaderDoc = {
-  type: "rule",
-  id: RULE_DOC_ID,
-  rule: { label: ACTIVE_RULE.label, value: ACTIVE_RULE.value, unit: "%", version: ACTIVE_RULE.version, approvedBy: ACTIVE_RULE.approvedBy, approvedAt: ACTIVE_RULE.approvedAt, proposedBy: null, justification: "", previous: ACTIVE_RULE.previous },
-}
-
 export const SKILLS: Skill[] = [
   {
     id: "document-tool",
@@ -42,13 +35,6 @@ export const SKILLS: Skill[] = [
     placeholder: "Paste or describe your method, step by step",
   },
   {
-    id: "check-quote",
-    name: "Check a quote",
-    description: "Test a quote against the active margin rule",
-    icon: Calculator,
-    placeholder: "Example: 1000 € excl. tax, 670 € direct cost",
-  },
-  {
     id: "ask-memory",
     name: "Ask the company memory",
     description: "Get an answer built only on validated cards",
@@ -58,7 +44,6 @@ export const SKILLS: Skill[] = [
 ]
 
 const ACCOUNTING_METHOD: Source = { id: 1, docId: COMPANY_CARDS.directCost.id, title: "Direct cost calculation method", author: "Accounting", kind: "knowledge" }
-const MARGIN_RULE: Source = { id: 2, docId: RULE_DOC_ID, title: `Minimum gross margin ${ACTIVE_RULE.value} %`, author: `Harness v${ACTIVE_RULE.version}`, kind: "rule" }
 
 export interface Reply {
   text: string
@@ -177,60 +162,10 @@ const ANSWER: Record<Kind, string> = {
 
 // ─── Answers ───────────────────────────────────────────────────────────────────
 
-function parseQuote(prompt: string): { amount: number; cost: number } | null {
-  const numbers = (prompt.replace(/(\d)[\s,.](?=\d{3}\b)/g, "$1").match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(",", ".")))
-  return numbers.length < 2 ? null : { amount: numbers[0], cost: numbers[1] }
-}
-
-/** Margin is always computed here, never written by the model. */
-function quoteCheck(amount: number, cost: number) {
-  const ratio = (amount - cost) / amount
-  const margin = Math.round(ratio * 1000) / 10
-  const admissible = ratio * 100 >= ACTIVE_RULE.value
-  const sheet: ReaderDoc = {
-    type: "sheet",
-    id: `quote:${amount}-${cost}`,
-    title: "Quote check",
-    subtitle: "Margin computed here, not by the model",
-    fields: [
-      { label: "Amount excl. tax", value: `${amount} €` },
-      { label: "Direct cost", value: `${cost} €` },
-      { label: "Gross margin", value: `${margin} %` },
-      { label: "Threshold", value: `${ACTIVE_RULE.value} %` },
-      { label: "Verdict", value: admissible ? "Admissible" : "Needs exceptional approval" },
-    ],
-  }
-  return { margin, admissible, sheet }
-}
-
-function checkQuote(prompt: string): Reply {
-  const parsed = parseQuote(prompt)
-  if (!parsed) {
-    return {
-      text: "I need 2 numbers to check a quote: the amount excluding tax and the direct cost. Example: 1000 € excl. tax, 670 € direct cost.",
-      followUp: true,
-    }
-  }
-  const { amount, cost } = parsed
-  if (amount <= 0 || cost > amount) {
-    return { text: "The direct cost is higher than the quote amount, so the margin is negative. Check the 2 numbers and send them again." }
-  }
-  const check = quoteCheck(amount, cost)
-  const { margin } = check
-  return {
-    text: check.admissible
-      ? `Gross margin: ${margin} %. That is above the ${ACTIVE_RULE.value} % minimum [2], so the quote can go out as is.`
-      : `Gross margin: ${margin} %. That is under the ${ACTIVE_RULE.value} % minimum [2], so this quote needs exceptional approval before it goes out.\n\nTo reach ${ACTIVE_RULE.value} %, the direct cost would have to drop to ${Math.floor(amount * (1 - ACTIVE_RULE.value / 100))} €, or the price rise to ${Math.ceil(cost / (1 - ACTIVE_RULE.value / 100))} € excl. tax.`,
-    sources: [MARGIN_RULE],
-    docs: [check.sheet],
-  }
-}
-
 /** Picks the documents a message calls for, on top of the answer itself. */
 function surface(prompt: string, reply: Reply): Pick<Reply, "docs" | "handover"> {
   const q = normalize(prompt)
   const docs: ReaderDoc[] = [...(reply.docs ?? [])]
-  if (/\b(margin|marge|approval|approve|approbation|validation|rule|regle)s?\b/.test(q) || docs.some((d) => d.type === "sheet")) docs.push(RULE_DOC)
   if (/\b(direct cost|cout direct|couts directs|cost calculation|price a job)s?\b/.test(q)) docs.push(COMPANY_CARDS.directCost)
   if (/\b(approval|approve|approbation|exceptional|exceptionnelle|director|directeur)\b/.test(q)) docs.push(COMPANY_CARDS.approval)
   if (/\b(transport|delivery|livraison|travel|deplacement)s?\b/.test(q)) {
@@ -243,14 +178,15 @@ function surface(prompt: string, reply: Reply): Pick<Reply, "docs" | "handover">
 }
 
 export function think(input: Input): Reply {
+  if (isFinanceQuestion(input.prompt)) {
+    return { text: "Connect Odoo to retrieve company financial data and margin limits. For a specific quote, provide its Odoo reference." }
+  }
   const reply = answer(input)
   return { ...reply, ...surface(input.prompt, reply) }
 }
 
 function answer({ prompt, skill, attachments, drafting }: Input): Reply {
   const q = prompt.toLowerCase()
-
-  if (skill === "check-quote" || /\d.*€|€.*\d/.test(q)) return checkQuote(prompt)
 
   if (attachments.length > 0) {
     const sources = fileSources(attachments, 3)
@@ -265,45 +201,14 @@ function answer({ prompt, skill, attachments, drafting }: Input): Reply {
     }
   }
 
-  if (q.includes("improve")) {
-    return {
-      text: "Two colleagues already solved part of this. Accounting computes direct costs line by line [1], and the active rule blocks any quote under a 35 % gross margin [2].\n\nSo your tool could:\n- add a direct cost column per line\n- show the gross margin live and flag it under 35 %\n- send flagged quotes to exceptional approval\n\nExample: a 1,000 € quote with 670 € of direct costs has a 33 % margin. It would now go to approval. Nothing changes in your Notion until you decide.",
-      sources: [ACCOUNTING_METHOD, MARGIN_RULE],
-      docs: [COMPANY_CARDS.directCost],
-      newCard: {
-        title: "Quote tool: margin control",
-        fields: [
-          { label: "Change", value: "Direct cost per line, live gross margin, approval below the threshold." },
-          { label: "Why", value: "Applies the active margin rule and the accounting cost method." },
-          { label: "Owner", value: "You, until someone takes it over." },
-        ],
-        sources: [ACCOUNTING_METHOD, MARGIN_RULE],
-        status: "proposed",
-        reason: "This improvement builds on a rule and a method already in the company memory.",
-      },
-    }
-  }
-
   const kind = skill === "document-tool" ? "tool" : skill === "share-method" ? "method" : skill ? null : detectKind(prompt)
-  if (kind) {
-    const aboutMargin = /margin|marge/i.test(prompt)
-    const sources = aboutMargin ? [MARGIN_RULE] : []
-    const note = aboutMargin ? `\n\nFor reference, the active rule asks for a gross margin of at least ${ACTIVE_RULE.value} % on every quote [2].` : ""
-    return { text: ANSWER[kind] + note, sources: aboutMargin ? sources : undefined, newCard: draftCard(prompt, kind, sources) }
-  }
+  if (kind) return { text: ANSWER[kind], newCard: draftCard(prompt, kind, []) }
 
   if (/direct cost|co[uû]ts? direct|transport/.test(q)) {
     const transport = q.includes("transport")
     return {
       text: `Accounting already validated a method: list every direct cost line by line before adding any margin [1].${transport ? "\n\nOn transport, 2 validated cards disagree: Accounting counts it in the direct cost, Sales bills it apart. I do not choose between them, so I put both side by side in the panel." : ""}`,
       sources: [ACCOUNTING_METHOD],
-    }
-  }
-
-  if (q.includes("margin") || q.includes("rule")) {
-    return {
-      text: "Quotes need a gross margin of at least 35 % [2]. Below that, they go to exceptional approval.\n\nThis is version 2 of the rule: it replaced 30 % once the head of accounting approved it.",
-      sources: [MARGIN_RULE],
     }
   }
 

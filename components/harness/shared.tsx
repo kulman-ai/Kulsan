@@ -1,11 +1,8 @@
 "use client"
 
 import type { LucideIcon } from "lucide-react"
-import { AlertTriangle, Check, CircleDashed } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
-import type { QuoteVerdict } from "@/lib/kulsan/rules"
-import { VERDICT_LABELS } from "@/lib/kulsan/rules"
 
 export const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" })
 export const euros = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
@@ -53,28 +50,6 @@ export function StateCard({ icon: Icon, title, message, children }: { icon: Luci
         {children}
       </CardContent>
     </Card>
-  )
-}
-
-const VERDICT_STYLES: Record<QuoteVerdict, string> = {
-  admissible: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
-  needs_exceptional_approval: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
-  no_rule: "bg-muted text-muted-foreground",
-}
-
-const VERDICT_ICONS: Record<QuoteVerdict, LucideIcon> = {
-  admissible: Check,
-  needs_exceptional_approval: AlertTriangle,
-  no_rule: CircleDashed,
-}
-
-export function VerdictBadge({ verdict, className }: { verdict: QuoteVerdict; className?: string }) {
-  const Icon = VERDICT_ICONS[verdict]
-  return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", VERDICT_STYLES[verdict], className)}>
-      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-      {VERDICT_LABELS[verdict]}
-    </span>
   )
 }
 

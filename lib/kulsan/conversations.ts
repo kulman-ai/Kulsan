@@ -3,13 +3,13 @@ import { and, asc, desc, eq, exists, ilike, inArray, or } from "drizzle-orm"
 import { db } from "@/db"
 import { companies, knowledgeItems, kulsanConversationMessages, kulsanConversations, kulsanProjects } from "@/db/schema"
 import { z } from "zod"
-import { ODOO_RESOURCES, readOdooRecords, type OdooResource } from "@/lib/connectors/odoo"
+import { ODOO_RESOURCES, readOdooFinancePolicy, readOdooQuoteMargins, readOdooRecords, type OdooResource } from "@/lib/connectors/odoo"
 import { loadOdooSession } from "@/lib/connectors/odoo-store"
 import { agentForTool, getAgent } from "./agents"
-import { odooSheetDoc, quoteSheetDoc, READER_CONTENT_MAX } from "./agent"
+import { odooPolicyDoc, odooSheetDoc, READER_CONTENT_MAX } from "./agent"
 import { getRuleVersion } from "./harness"
+import { can } from "./permissions"
 import { getVisibleItems, type KulsanContext, type RetrievedItem } from "./knowledge"
-import { evaluateQuote } from "./quotes"
 import { RULE_KEYS, type RuleKey } from "./rules"
 import type { AskResponse, AskSource, ChatContextInfo, ConversationDetail, ConversationSummary, OdooRecordRef, ProjectSummary, ReaderDoc, SavedAnswer, StoredAnswer, StoredDocRef, StoredMessage, TraceRef, TraceStep } from "./types"
 
@@ -132,6 +132,8 @@ async function resolveReferences(ctx: KulsanContext, saved: (RawCards | null)[])
   }
   const odooRefs: (Ref & { odoo: OdooRecordRef })[] = []
   const work: Promise<void>[] = []
+  const policyRefs = new Set<string>()
+  const marginRefs: (Ref & { odoo: OdooRecordRef })[] = []
 
   for (const r of refs.values()) {
     if (r.kind === "knowledge") {
@@ -151,27 +153,37 @@ async function resolveReferences(ctx: KulsanContext, saved: (RawCards | null)[])
           }),
         )
       }
+    } else if (r.id.startsWith("odoo:finance-policy:")) {
+      if (can(ctx, "harness.view") || can(ctx, "quotes.view")) policyRefs.add(r.id)
     } else if (r.odoo && r.id.startsWith("odoo:")) {
-      odooRefs.push({ ...r, odoo: r.odoo })
-    } else {
-      const m = /^quote:(-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)$/.exec(r.id)
-      if (m) {
-        work.push(
-          evaluateQuote(ctx, { amountExclTax: Number(m[1]), directCost: Number(m[2]) }).then((result) => {
-            if ("error" in result || result.verdict === "no_rule" || result.threshold === null) return
-            docs.set(r.id, quoteSheetDoc({ ...result, threshold: result.threshold, verdict: result.verdict }))
-          }),
-        )
+      if (r.id.startsWith("odoo:quote-margin:") && r.odoo.resource === "quotes") {
+        if (can(ctx, "quotes.view")) marginRefs.push({ ...r, odoo: r.odoo })
       }
+      else odooRefs.push({ ...r, odoo: r.odoo })
     }
   }
 
-  // Odoo is read with the signed-in user's own connection, never anyone else's.
+  // Resolve Odoo references with the user’s currently authorized connection.
   let odooOk = false
-  if (odooRefs.length > 0 || sources.some((s) => s.kind === "odoo")) {
+  if (odooRefs.length || policyRefs.size || marginRefs.length || sources.some((s) => s.kind === "odoo")) {
     const session = await loadOdooSession(ctx.userId).catch(() => null)
     odooOk = session !== null
     if (session) {
+      if (policyRefs.size || marginRefs.length) {
+        work.push((async () => {
+          const policy = await readOdooFinancePolicy(session)
+          const doc = odooPolicyDoc(policy)
+          if (policyRefs.has(doc.id)) docs.set(doc.id, doc)
+          for (let i = 0; i < marginRefs.length; i += ODOO_CHUNK) {
+            const chunk = marginRefs.slice(i, i + ODOO_CHUNK)
+            const { rows } = await readOdooQuoteMargins(session, policy, {}, undefined, chunk.map((r) => r.odoo.recordId))
+            for (const { id, ...record } of rows) {
+              const ref = chunk.find((r) => r.odoo.recordId === id)
+              if (ref) docs.set(ref.id, odooSheetDoc(ref.id, "Quote margin", record, "Quote margin", ref.odoo))
+            }
+          }
+        })().catch(() => undefined))
+      }
       const byResource = new Map<OdooResource, (Ref & { odoo: OdooRecordRef })[]>()
       for (const r of odooRefs) byResource.set(r.odoo.resource, [...(byResource.get(r.odoo.resource) ?? []), r])
       for (const [resource, list] of byResource) {
@@ -225,7 +237,10 @@ function rebuildAnswer(raw: RawCards | null, resolved: Resolved): StoredAnswer |
     : undefined
   const sources = (Array.isArray(rest.sources) ? rest.sources : []).map((s) => {
     const masked = { ...s, title: UNAVAILABLE, author: "", sourceRef: null, date: null }
-    if (s.kind === "odoo") return resolved.odooOk ? s : masked
+    if (s.kind === "odoo") {
+      const requiresDocument = s.id.startsWith("odoo:finance-policy:") || s.id.startsWith("odoo:quote-margin:")
+      return resolved.odooOk && (!requiresDocument || resolved.docs.has(s.id)) ? s : masked
+    }
     if (s.kind === "rule") return s
     const item = resolved.items.get(s.id)
     return item ? { ...s, title: item.title, author: item.author, sourceRef: item.sourceRef, date: item.validatedAt } : masked

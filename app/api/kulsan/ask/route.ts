@@ -60,10 +60,13 @@ export async function POST(request: Request) {
     }
 
     let routedMode: AskMode = mode === "auto" ? "employee" : mode
-    if (mode === "auto" && !input.skill && input.message.trim() && can(context.ctx, "strategy.use") && enabledAgents.has("executive")) {
-      routedMode = await routeKulsanQuestion(config, input)
+    let finance = false
+    if (mode === "auto" && input.message.trim() && (!input.skill || input.skill === "ask-memory")) {
+      const route = await routeKulsanQuestion(config, input)
+      finance = route.financial
+      if (!input.skill && route.strategic && can(context.ctx, "strategy.use") && enabledAgents.has("executive")) routedMode = "leader"
     }
-    const fullAnswer = await askKulsan(context.ctx, { ...input, mode: routedMode })
+    const fullAnswer = await askKulsan(context.ctx, { ...input, mode: routedMode, finance })
     const { toolsUsed: _toolsUsed, ...answer } = fullAnswer
     const agents = agentsUsed(fullAnswer, { mode: routedMode })
     let savedId: string | undefined
