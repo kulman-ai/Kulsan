@@ -8,14 +8,14 @@ import { companies, harnessRules, quotes, roles, userRoles, users } from "../db/
 import { hashPassword } from "../lib/auth"
 import { legacyRoleFor, type KulsanRole } from "../lib/kulsan/permissions"
 
-const COMPANY = { name: "Atelier Morel", email: "contact@atelier-morel.demo", city: "Lille" }
+const COMPANY = { name: "Atelier Morel", email: "contact@kulsan.com", city: "Lille" }
 
 const PEOPLE: { key: "leo" | "sophie" | "claire" | "marc" | "nadia"; firstName: string; lastName: string; email: string; position: string; department: string; role: KulsanRole }[] = [
-  { key: "leo", firstName: "Léo", lastName: "Martin", email: "leo@atelier-morel.demo", position: "Intern", department: "Sales", role: "intern" },
-  { key: "sophie", firstName: "Sophie", lastName: "Durand", email: "sophie@atelier-morel.demo", position: "Accountant", department: "Accounting", role: "employee" },
-  { key: "claire", firstName: "Claire", lastName: "Petit", email: "claire@atelier-morel.demo", position: "Head of accounting", department: "Accounting", role: "manager" },
-  { key: "nadia", firstName: "Nadia", lastName: "Lefèvre", email: "nadia@atelier-morel.demo", position: "Operations and IT lead", department: "Management", role: "company_admin" },
-  { key: "marc", firstName: "Marc", lastName: "Morel", email: "marc@atelier-morel.demo", position: "Director", department: "Management", role: "executive" },
+  { key: "leo", firstName: "Léo", lastName: "Martin", email: "leo@kulsan.com", position: "Intern", department: "Sales", role: "intern" },
+  { key: "sophie", firstName: "Sophie", lastName: "Durand", email: "sophie@kulsan.com", position: "Accountant", department: "Accounting", role: "employee" },
+  { key: "claire", firstName: "Claire", lastName: "Petit", email: "claire@kulsan.com", position: "Head of accounting", department: "Accounting", role: "manager" },
+  { key: "nadia", firstName: "Nadia", lastName: "Lefèvre", email: "nadia@kulsan.com", position: "Operations and IT lead", department: "Management", role: "company_admin" },
+  { key: "marc", firstName: "Marc", lastName: "Morel", email: "marc@kulsan.com", position: "Director", department: "Management", role: "executive" },
 ]
 
 const QUOTE = { reference: "Q-2026-014", customerName: "Acme", amountExclTax: 1000, directCost: 670 }
