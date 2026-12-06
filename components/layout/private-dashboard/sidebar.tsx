@@ -249,7 +249,7 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
     { item: { name: "Agents", href: "/dashboard/agents", icon: Bot }, permission: "agents.view", hideWhenUnavailable: true },
     { item: { name: "Company memory", href: "/dashboard/memory", icon: Library }, permission: "brain.view" },
     { item: { name: "Company rules", href: "/dashboard/rules", icon: Scale }, permission: "harness.view" },
-    { item: { name: "Quote check", href: "/dashboard/quotes", icon: Calculator }, permission: "quotes.view" },
+    { item: { name: "Check a quote", href: "/dashboard/quotes", icon: Calculator }, permission: "quotes.view" },
     { item: { name: "Document", href: "/dashboard/documents", icon: FolderOpen } },
     { item: connectorsItem },
     { item: { name: "Activity", href: "/dashboard/activity", icon: Activity }, permission: "activity.view", hideWhenUnavailable: true },

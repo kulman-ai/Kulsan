@@ -32,6 +32,33 @@ const CARDS: Card[] = [
   ["Strategic goal 2027", "Grow the hotel and restaurant segment to 30 % of revenue, without hiring more than 2 people.", "figure", "management", "private"],
 ]
 
+// Cards written by a given person: department cards are seen by their department, private ones only by them.
+type OwnedCard = [author: "leo" | "sophie" | "claire" | "marc" | "nadia", title: string, content: string, kind: string, category: string, visibility: "department" | "private"]
+const OWNED: OwnedCard[] = [
+  ["leo", "Showroom visit script", "Greet, ask the room and budget, show the 3 oak finishes, book a site measurement before the customer leaves.", "method", "sales", "department"],
+  ["leo", "Sales objections cheat sheet", "Too expensive: show the 10-year warranty. Too long: offer the 6-week standard range. Not sure: offer a free sample.", "method", "sales", "department"],
+  ["leo", "Lead follow-up rhythm", "Call back 2 days after the showroom visit, email the quote within 5 days, last reminder at day 15.", "method", "sales", "department"],
+  ["leo", "Trade fair checklist", "Bring 20 samples, the tablet with the 3D catalogue, 200 brochures and the card reader.", "tool", "sales", "department"],
+  ["leo", "My notes: Dupont kitchen", "Customer wants walnut handles, island 2.40 m, installation after 15 March. Asked for a 5 % discount, not promised.", "figure", "sales", "private"],
+  ["sophie", "Supplier invoice checks", "Match each invoice with the delivery note and the order; above 2,000 € Claire validates before payment.", "method", "finance", "department"],
+  ["sophie", "Bank reconciliation", "Every Monday: import statements, match payments, flag unknown lines to Claire.", "method", "finance", "department"],
+  ["sophie", "Expense report rules", "Receipts within 30 days, meals capped at 20 € per person, fuel refunded only for company trips.", "rule", "finance", "department"],
+  ["sophie", "Accounting software shortcuts", "Ctrl+E to enter a supplier invoice, Ctrl+R for reconciliation, export the unpaid list from Reports > Customers.", "tool", "finance", "department"],
+  ["sophie", "My to-check list", "Credit note for Hôtel des Flandres invoice 2026-118; call the insurance about the van claim.", "workaround", "finance", "private"],
+  ["claire", "Cash forecast method", "Rolling 13-week forecast updated on Fridays: signed quotes x deposit rate, minus payroll and supplier commitments.", "method", "finance", "department"],
+  ["claire", "Credit limit by customer", "New customers: 5,000 € without deposit maximum. Regular customers: up to 20,000 €. Hotels: 40,000 €.", "figure", "finance", "department"],
+  ["claire", "Quarterly VAT return", "Prepared by Sophie on the 10th, reviewed by Claire, filed before the 19th.", "method", "finance", "department"],
+  ["claire", "Approval notes 2026", "Approved 3 discounts above 12 % this year, all for repeat hotel customers.", "figure", "management", "private"],
+  ["marc", "Pricing strategy 2027", "Raise standard prices by 4 % in January, keep hotel framework prices until contracts renew.", "rule", "management", "department"],
+  ["marc", "Hiring plan", "One cabinetmaker in March, one apprentice in September. Budget 2 people maximum.", "figure", "management", "department"],
+  ["marc", "Board meeting summary Q3", "Revenue +11 %, margin 39 %, hotel segment 24 % of revenue, cash covers 3.5 months.", "figure", "management", "department"],
+  ["marc", "Negotiation notes: Hôtel des Flandres", "They will ask for 10 % at renewal; walk-away point 9 % with payment at 30 days.", "figure", "management", "private"],
+  ["nadia", "IT accounts and access", "New staff get email, chat and KULSAN on day 1; accounts are suspended the day someone leaves.", "method", "operations", "department"],
+  ["nadia", "Backup routine", "Plans and quotes are backed up every night; restore test the first Monday of each month.", "method", "operations", "department"],
+  ["nadia", "Van booking", "Book the van in the shared calendar; installations have priority over supplier pickups.", "rule", "operations", "department"],
+  ["nadia", "Admin passwords location", "Stored in the company password manager vault 'Admin', never in documents.", "tool", "operations", "private"],
+]
+
 type Rule = { key: string; label: string; value: number; unit: string; status: "active" | "pending" | "changes_requested"; justification: string; comment?: string }
 const RULES: Rule[] = [
   { key: "max_discount", label: "Maximum discount without director approval", value: 12, unit: "%", status: "active", justification: "Above 12 % the margin of a kitchen drops under the target." },
@@ -62,6 +89,16 @@ async function main() {
     if (exists.length) continue
     const author = [sophie, claire, leo, nadia][i % 4] ?? nadia
     await db.insert(knowledgeItems).values({ companyId: company.id, authorId: author, title, content, kind, category, visibility, status, sourceRef: "Demo data", validatedAt: status === "validated" ? new Date() : null })
+    cards++
+  }
+
+  const people2 = { leo, sophie, claire, nadia, marc: await byName("marc") }
+  for (const [who, title, content, kind, category, visibility] of OWNED) {
+    const author = people2[who]
+    if (!author) continue
+    const exists = await db.select({ id: knowledgeItems.id }).from(knowledgeItems).where(and(eq(knowledgeItems.companyId, company.id), eq(knowledgeItems.title, title))).limit(1)
+    if (exists.length) continue
+    await db.insert(knowledgeItems).values({ companyId: company.id, authorId: author, title, content, kind, category, visibility, status: "validated", sourceRef: "Demo data", validatedAt: new Date() })
     cards++
   }
 

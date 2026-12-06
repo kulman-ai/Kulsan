@@ -188,7 +188,9 @@ function searchTerms(query: string): string[] {
 }
 
 /** Company cards for everyone, department cards for the author's department, private cards for their author only. */
+// The company admin sees every card of the company, private and department ones included; everyone else gets a filtered view.
 function visibleTo(ctx: KulsanContext): SQL {
+  if (ctx.access.role === "company_admin") return sql`true`
   return or(
     eq(knowledgeItems.authorId, ctx.userId),
     eq(knowledgeItems.visibility, "company"),
@@ -223,7 +225,8 @@ async function searchValidated(ctx: KulsanContext, filters: MemoryFilters, limit
     .from(knowledgeItems)
     .innerJoin(users, eq(users.id, knowledgeItems.authorId))
     .where(where)
-    .orderBy(desc(score), desc(knowledgeItems.validatedAt))
+    // A bare constant in ORDER BY is read by Postgres as a column position, so order by score only when searching.
+    .orderBy(...(terms.length ? [desc(score)] : []), desc(knowledgeItems.validatedAt))
     .limit(Math.min(Math.max(limit, 1), 50))
 
   return rows.map(toRetrieved)
