@@ -100,6 +100,8 @@ export async function saveExchange(ctx: KulsanContext, input: { conversationId?:
     actions: input.answer.actions,
     harnessVersion: input.answer.harnessVersion,
     agents: input.agents,
+    trace: input.answer.trace,
+    docs: input.answer.docs,
   }
   const now = new Date()
   await db.insert(kulsanConversationMessages).values([

@@ -2,13 +2,16 @@
 
 import { Fragment, useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
-import { ArrowRight, Check, Copy, FileText, Layers, RotateCcw, Sparkles } from "lucide-react"
+import { Check, Copy, FileText, LifeBuoy, Pencil, RotateCcw, Sparkles, Undo2, X } from "lucide-react"
 import { formatDate } from "@/components/harness/shared"
 import { Button } from "@/components/ui/button"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
+import type { ReaderDoc } from "@/lib/kulsan/types"
 import { SKILLS, formatSize } from "./mock-brain"
-import type { Attachment, Message, Source } from "./types"
+import { StatusPill } from "./reader"
+import { AgentTrace, DocChip, docLabel } from "./trace"
+import type { Attachment, DraftCard, Message, Source } from "./types"
 
 export function BrandMark({ className }: { className?: string }) {
   return (
@@ -117,18 +120,23 @@ export function AttachmentList({ attachments, className }: { attachments: Attach
   )
 }
 
-export function AssistantMessage({ message, streaming, isLast, highlighted, onCite, cardTitle, cardShared, feedCount, onOpenFeed, onOpenCard, onRetry }: {
+export function AssistantMessage({ message, streaming, isLast, highlighted, onCite, onOpenDoc, docs, card, ignoredTitle, onValidate, onIgnore, onUndo, onOpenCard, onRetry }: {
   message: Message
   streaming: boolean
   isLast: boolean
   highlighted: number | null
   onCite?: (id: number) => void
-  /** Title of the card this answer created or completed, when it still exists. */
-  cardTitle?: string
-  cardShared?: boolean
-  feedCount?: number
-  onOpenFeed?: () => void
-  onOpenCard?: () => void
+  onOpenDoc: (docId: string) => void
+  docs: Record<string, ReaderDoc>
+  /** Memory proposal this answer created or completed, when it still exists. */
+  card?: DraftCard
+  /** Title of the proposal ignored a moment ago, while Undo is possible. */
+  ignoredTitle?: string
+  onValidate: () => void
+  onIgnore: () => void
+  onUndo: () => void
+  /** Opens the proposal in the right panel, in edit mode when asked. */
+  onOpenCard: (edit: boolean) => void
   onRetry?: () => void
 }) {
   const done = message.shown >= message.text.length
@@ -154,6 +162,7 @@ export function AssistantMessage({ message, streaming, isLast, highlighted, onCi
     <article className="group flex gap-3 animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none sm:gap-4">
       <BrandMark className="mt-0.5" />
       <div className="min-w-0 flex-1">
+        {message.trace && message.trace.length > 0 && <AgentTrace steps={message.trace} onOpen={onOpenDoc} />}
         {message.followUp && done && (
           <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
@@ -222,30 +231,62 @@ export function AssistantMessage({ message, streaming, isLast, highlighted, onCi
           </div>
         )}
 
-        {done && cardTitle && onOpenCard && (
-          <button
-            type="button"
-            onClick={onOpenCard}
-            title={cardTitle}
-            className="mt-3 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 py-1 pl-2 pr-2.5 text-xs text-foreground/80 transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary animate-in fade-in duration-300 motion-reduce:animate-none"
-          >
-            <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
-            <span className="truncate">{cardShared ? "Shared with your company" : "Added to your cards to review"}</span>
-            <ArrowRight className="h-3 w-3 shrink-0" aria-hidden />
-          </button>
+        {done && !message.trace && message.docIds && message.docIds.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-1.5" aria-label="Documents">
+            {message.docIds.flatMap((id) => (docs[id] ? [<DocChip key={id} doc={{ id, kind: docs[id].type, label: docLabel(docs[id]) }} onOpen={onOpenDoc} />] : []))}
+          </div>
         )}
 
-        {done && !cardTitle && feedCount && onOpenFeed ? (
-          <button
-            type="button"
-            onClick={onOpenFeed}
-            className="mt-3 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background py-1 pl-2 pr-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary animate-in fade-in duration-300 motion-reduce:animate-none"
-          >
-            <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
-            <span className="truncate">{feedCount === 1 ? "1 item added to the panel" : `${feedCount} items added to the panel`}</span>
-            <ArrowRight className="h-3 w-3 shrink-0" aria-hidden />
-          </button>
-        ) : null}
+        {done && message.handover && (
+          <p className="mt-4 flex items-start gap-2 rounded-xl border border-border bg-background px-3 py-2 text-xs leading-5 text-muted-foreground">
+            <LifeBuoy className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" aria-hidden />
+            Only you know how &ldquo;{message.handover}&rdquo; works. Think about who could take it over.
+          </p>
+        )}
+
+        {done && card && (
+          <div className="mt-4 rounded-xl border border-primary/30 bg-background p-3 animate-in fade-in duration-300 motion-reduce:animate-none">
+            <StatusPill shared={card.status === "shared"} />
+            <button
+              type="button"
+              onClick={() => onOpenCard(false)}
+              className="mt-2 block w-full cursor-pointer text-left text-sm font-semibold leading-snug hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              {card.title}
+            </button>
+            <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-muted-foreground">{card.fields.map((f) => f.value).join(" · ")}</p>
+            {card.status === "proposed" && (
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Button size="sm" onClick={onValidate}>
+                  <Check className="h-4 w-4" />
+                  Validate
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => onOpenCard(true)} aria-label={`Edit the card ${card.title}`}>
+                  <Pencil className="h-4 w-4" />
+                  Edit
+                </Button>
+                <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-foreground" onClick={onIgnore} aria-label={`Ignore the card ${card.title}`} title="Ignore: nothing is shared">
+                  <X className="h-4 w-4" />
+                  Ignore
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {done && !card && ignoredTitle && (
+          <div role="status" className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2 text-xs animate-in fade-in duration-200 motion-reduce:animate-none">
+            <span className="min-w-0 truncate text-muted-foreground">Ignored &ldquo;{ignoredTitle}&rdquo;. Nothing was shared.</span>
+            <button
+              type="button"
+              onClick={onUndo}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-foreground transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              Undo
+            </button>
+          </div>
+        )}
 
         {done && (
           <div

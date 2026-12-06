@@ -34,5 +34,5 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
   return withKulsan(async (ctx) => {
     await deleteConversation(ctx, id)
     return NextResponse.json({ ok: true })
-  })
+  }, "conversations.delete")
 }

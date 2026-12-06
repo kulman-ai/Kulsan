@@ -155,6 +155,7 @@ export interface RetrievedItem {
   id: string
   title: string
   excerpt: string
+  content: string
   kind: string
   author: string
   team: string | null
@@ -243,6 +244,7 @@ async function searchValidated(ctx: KulsanContext, filters: MemoryFilters, limit
     id: r.id,
     title: r.title,
     excerpt: excerpt(r.content),
+    content: r.content,
     kind: r.kind,
     author: `${r.firstName} ${r.lastName}`.trim(),
     team: r.position,
