@@ -314,6 +314,7 @@ export async function saveExchange(ctx: KulsanContext, input: { conversationId?:
     agents: input.agents,
     trace: input.answer.trace.map((step) => ({ ...step, refs: step.refs.map((ref) => ({ id: ref.id, kind: ref.kind, label: "" })) })),
     docs: input.answer.docs.map(toDocRef),
+    charts: input.answer.charts,
   }
   const now = new Date()
   await db.insert(kulsanConversationMessages).values([

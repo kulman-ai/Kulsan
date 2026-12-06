@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import type { LeaderAnswer, TraceStep } from "@/lib/kulsan/types"
+import type { ChartSpec, LeaderAnswer, TraceStep } from "@/lib/kulsan/types"
 
 export type DiagnosticDetails = Pick<LeaderAnswer, "missingData" | "actions">
 
@@ -51,6 +51,7 @@ export interface Message {
   handover?: string
   /** Capabilities that took part in this answer. */
   agents?: string[]
+  charts?: ChartSpec[]
   /** Calm error shown inline; never sent back as history. */
   error?: boolean
 }

@@ -75,7 +75,7 @@ function restore(detail: ConversationDetail) {
       cardId = reply.newCardId
       cards.push({ ...reply.newCard, id: cardId, status: detail.proposalStatus[cardId] === "validated" ? "shared" : "proposed" })
     }
-    messages.push({ id: m.id, role: "assistant", text: m.content, shown: m.content.length, sources: reply.sources, diagnostic: reply.diagnostic, agents: stored?.agents, trace: reply.trace, handover: reply.handover, cardId })
+    messages.push({ id: m.id, role: "assistant", text: m.content, shown: m.content.length, sources: reply.sources, diagnostic: reply.diagnostic, agents: stored?.agents, trace: reply.trace, handover: reply.handover, charts: reply.charts, cardId })
   }
   return { messages, cards, docs }
 }
@@ -388,7 +388,7 @@ export default function AssistantChat() {
     }
 
     setPending(false)
-    setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, diagnostic: reply.diagnostic, followUp: reply.followUp, agents, trace: reply.trace, docIds: reply.trace ? undefined : reply.docs?.map((d) => d.id), handover: reply.handover, cardId }])
+    setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, diagnostic: reply.diagnostic, followUp: reply.followUp, agents, trace: reply.trace, docIds: reply.trace ? undefined : reply.docs?.map((d) => d.id), handover: reply.handover, charts: reply.charts, cardId }])
     stream(id, reply.text.length)
   }
 

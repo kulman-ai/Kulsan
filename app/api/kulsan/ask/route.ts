@@ -84,7 +84,7 @@ export async function POST(request: Request) {
     }
     const extra = { agents, conversationId: savedId }
     if (mode === "leader") {
-      const leader: LeaderAnswer = { message: answer.message, sources: answer.sources, missingData: answer.missingData ?? [], actions: answer.actions ?? [], harnessVersion: answer.harnessVersion, trace: answer.trace, docs: answer.docs }
+      const leader: LeaderAnswer = { message: answer.message, sources: answer.sources, missingData: answer.missingData ?? [], actions: answer.actions ?? [], harnessVersion: answer.harnessVersion, trace: answer.trace, docs: answer.docs, charts: answer.charts }
       return NextResponse.json({ ...leader, ...extra })
     }
     return NextResponse.json({ ...answer, ...extra })
