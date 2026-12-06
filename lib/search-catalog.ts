@@ -114,16 +114,7 @@ export const dashboardPages: SearchElement[] = [
     category: "Navigation",
     section: "dashboard",
     keywords: ["rules", "harness", "margin", "approval", "threshold", "version", "kulsan"],
-    description: "Propose, approve and version business rules",
-    requiresAuth: true
-  },
-  {
-    name: "Quote check",
-    path: "/dashboard/quotes",
-    category: "Navigation",
-    section: "dashboard",
-    keywords: ["quote", "quotes", "margin", "check", "verdict", "cost", "kulsan"],
-    description: "Check quote margins against the active rule",
+    description: "Read the company gross margin limits from Odoo",
     requiresAuth: true
   },
   {

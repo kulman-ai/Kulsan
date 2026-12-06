@@ -22,10 +22,9 @@ const MAX_FILES = 10
 const MAX_FILE_SIZE = 10 * 1024 * 1024
 
 const SUGGESTIONS: { skill: Skill["id"]; prompt: string }[] = [
-  { skill: "check-quote", prompt: "Check this quote: 1000 € excl. tax, 670 € direct cost" },
   { skill: "document-tool", prompt: "I built a quote tool in Notion that cuts quote preparation time." },
   { skill: "share-method", prompt: "To price a job, I list every direct cost line by line, then add the margin." },
-  { skill: "ask-memory", prompt: "What is the minimum gross margin on our quotes?" },
+  { skill: "ask-memory", prompt: "What company methods have been validated?" },
 ]
 /** Fills the space left under the dashboard header, whatever banners sit above it. */
 function useFitHeight() {

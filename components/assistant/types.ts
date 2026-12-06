@@ -24,7 +24,7 @@ export interface Attachment {
 }
 
 export interface Skill {
-  id: "document-tool" | "share-method" | "check-quote" | "ask-memory"
+  id: "document-tool" | "share-method" | "ask-memory"
   name: string
   description: string
   icon: LucideIcon
