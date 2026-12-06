@@ -392,7 +392,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
         const refs = result.rows.slice(0, ODOO_RECORDS_IN_READER).map<TraceRef>((row, i) => {
           const recordId = `${id}#${i}`
           const odooId = result.recordIds[i]
-          const sheet = odooSheetDoc(recordId, result.label, row, `${result.label} ${i + 1}`, typeof odooId === "number" ? { resource: result.resource, recordId: odooId } : undefined)
+          const sheet = odooSheetDoc(recordId, result.label, row, `${result.label} ${i + 1}`, typeof odooId === "number" ? { resource: result.resource as OdooRecordRef["resource"], recordId: odooId } : undefined)
           docs.set(recordId, sheet)
           return { id: recordId, kind: "sheet", label: sheet.title }
         })

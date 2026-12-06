@@ -81,7 +81,7 @@ function FinanceSection({ finance }: { finance: FinanceBlock }) {
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="label" fontSize={12} tickLine={false} />
               <YAxis fontSize={12} tickLine={false} tickFormatter={(v: number) => compact.format(v)} width={56} />
-              <Tooltip formatter={(v: number, name: string) => [money(Math.abs(v), c), name]} />
+              <Tooltip formatter={(v, name) => [money(Math.abs(Number(v)), c), String(name)]} />
               <Bar dataKey="inflow" name="Receipts" stackId="flow" fill="hsl(142 60% 45%)" radius={[3, 3, 0, 0]} />
               <Bar dataKey="outflowNeg" name="Payments" stackId="flow" fill="hsl(0 70% 60%)" radius={[0, 0, 3, 3]} />
               <Line dataKey="cumulative" name="Cumulative net" type="monotone" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} />
@@ -174,7 +174,7 @@ export default function DashboardPage() {
                       <XAxis dataKey="label" fontSize={12} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
                       <YAxis yAxisId="t" fontSize={12} tickLine={false} tickFormatter={(v: number) => compact.format(v)} width={48} />
                       <YAxis yAxisId="c" orientation="right" fontSize={12} tickLine={false} tickFormatter={(v: number) => usd.format(v)} width={56} />
-                      <Tooltip formatter={(v: number, name: string) => [name === "Cost" ? usd.format(v) : compact.format(v), name]} />
+                      <Tooltip formatter={(v, name) => [name === "Cost" ? usd.format(Number(v)) : compact.format(Number(v)), String(name)]} />
                       <Area yAxisId="t" dataKey="tokens" name="Tokens" type="monotone" stroke="hsl(var(--primary))" fill="hsl(var(--primary) / 0.15)" />
                       <Area yAxisId="c" dataKey="costUsd" name="Cost" type="monotone" stroke="hsl(32 90% 50%)" fill="none" />
                     </AreaChart>
