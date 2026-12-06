@@ -2,7 +2,7 @@
 
 KULSAN permet à une PME de transformer les usages d'IA dispersés de ses salariés en une mémoire commune et en règles validées, que tous les assistants de l'entreprise respectent.
 
-**Démo en ligne** : https://kulman.kubinote.fr · **Environnement de test** : https://dev.kulman.kubinote.fr
+**Démo en ligne** : https://dev.kulman.kubinote.fr
 
 Vibe Coding Arena II, EuraTechnologies (Lille), arène 04 « Company Brain » avec RTK, les 5 et 6 décembre 2026.
 
@@ -47,6 +47,7 @@ npx drizzle-kit migrate
 KULSAN_DEMO_PASSWORD=... npx tsx scripts/seed-kulsan-demo-company.ts --stage=start
 npx tsx scripts/seed-kulsan-rich-data.ts
 npx tsx scripts/seed-kulsan-documents.ts
+npx tsx scripts/reset-kulsan-demo.ts   # avant chaque démo : règle de marge à 30 %, sans conversation
 pnpm dev
 ```
 
