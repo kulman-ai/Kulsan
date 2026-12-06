@@ -2136,6 +2136,7 @@ export const knowledgeItemVersions = pgTable("knowledge_item_versions", {
   title: text("title").notNull(),
   content: text("content").notNull(),
   category: text("category").notNull(),
+  visibility: text("visibility").default("company").notNull(),
   editedBy: uuid("edited_by").references(() => users.id).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => ({

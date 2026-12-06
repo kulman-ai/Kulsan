@@ -15,7 +15,7 @@ export interface KulsanContext {
   userId: string
   companyId: string
   userName: string
-  /** Position of the member, used as their department for department-only cards. */
+  /** Department set by a company admin (team page), used for department-only cards. */
   department: string | null
   access: AccessSubject
 }
@@ -35,12 +35,12 @@ export async function getKulsanContext(): Promise<ContextResult> {
   }
   const user = await db.query.users.findFirst({
     where: eq(users.id, session.userId),
-    columns: { id: true, companyId: true, firstName: true, lastName: true, isActive: true, position: true },
+    columns: { id: true, companyId: true, firstName: true, lastName: true, isActive: true, department: true },
   })
   if (!user || !user.isActive) return { ok: false, status: 401, code: "unauthenticated", error: "Not authenticated" }
   if (!user.companyId) return { ok: false, status: 403, code: "no_company", error: NO_COMPANY_ERROR }
   const access = await loadAccess(user.id, user.companyId)
-  return { ok: true, ctx: { userId: user.id, companyId: user.companyId, userName: `${user.firstName} ${user.lastName}`.trim(), department: user.position?.trim() || null, access } }
+  return { ok: true, ctx: { userId: user.id, companyId: user.companyId, userName: `${user.firstName} ${user.lastName}`.trim(), department: user.department?.trim() || null, access } }
 }
 
 export class KnowledgeError extends Error {
@@ -182,7 +182,7 @@ function visibleTo(ctx: KulsanContext): SQL {
   return or(
     eq(knowledgeItems.authorId, ctx.userId),
     eq(knowledgeItems.visibility, "company"),
-    ctx.department ? and(eq(knowledgeItems.visibility, "department"), eq(users.position, ctx.department)) : undefined,
+    ctx.department ? and(eq(knowledgeItems.visibility, "department"), eq(users.department, ctx.department)) : undefined,
   ) as SQL
 }
 
@@ -255,13 +255,13 @@ export function listCompanyKnowledge(ctx: KulsanContext, filters: MemoryFilters 
   return searchValidated(ctx, typeof filters === "string" ? { query: filters } : filters, 50)
 }
 
-/** Loads a validated card of the company that the caller may see. */
+/** Loads a card of the company that the caller may see: shared cards, or the caller's own proposals. */
 async function visibleItem(ctx: KulsanContext, id: string) {
   const [row] = await db
     .select({ item: knowledgeItems })
     .from(knowledgeItems)
     .innerJoin(users, eq(users.id, knowledgeItems.authorId))
-    .where(and(eq(knowledgeItems.id, id), eq(knowledgeItems.companyId, ctx.companyId), visibleTo(ctx)))
+    .where(and(eq(knowledgeItems.id, id), eq(knowledgeItems.companyId, ctx.companyId), visibleTo(ctx), or(eq(knowledgeItems.status, "validated"), eq(knowledgeItems.authorId, ctx.userId))))
     .limit(1)
   if (!row) throw new KnowledgeError(404, "This card does not exist anymore.")
   return row.item
@@ -272,8 +272,11 @@ export async function editValidated(ctx: KulsanContext, id: string, patch: EditP
   requirePermission(ctx, "knowledge.edit", "Your role cannot edit shared cards.")
   const item = await visibleItem(ctx, id)
   if (item.status !== "validated") throw new KnowledgeError(409, "Only the author can edit a card that is not shared yet.")
+  if (patch.visibility && patch.visibility !== item.visibility && item.authorId !== ctx.userId && ctx.access.role !== "company_admin") {
+    throw new KnowledgeError(403, "Only the author or a company admin can change who sees this card.")
+  }
   const row = await db.transaction(async (tx) => {
-    await tx.insert(knowledgeItemVersions).values({ itemId: item.id, version: item.version, title: item.title, content: item.content, category: item.category, editedBy: ctx.userId })
+    await tx.insert(knowledgeItemVersions).values({ itemId: item.id, version: item.version, title: item.title, content: item.content, category: item.category, visibility: item.visibility, editedBy: ctx.userId })
     const [updated] = await tx
       .update(knowledgeItems)
       .set({ title: patch.title, content: patch.content, ...metaSet(patch), version: item.version + 1, updatedAt: new Date() })
