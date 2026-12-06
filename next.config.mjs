@@ -17,11 +17,16 @@ const PUBLIC_PREVIEW_CSP = [
   "upgrade-insecure-requests",
 ].join("; ")
 
+const DOCUMENT_CSP = "default-src 'none'; object-src 'self'; frame-ancestors 'self'"
+
 const projectRoot = dirname(fileURLToPath(import.meta.url))
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  outputFileTracingIncludes: {
+    '/api/kulsan/documents/\\[\\.\\.\\.path\\]': ['./private-docs/**/*'],
+  },
   transpilePackages: ['lago-javascript-client'],
   typescript: {
     ignoreBuildErrors: true,
@@ -76,7 +81,7 @@ const nextConfig = {
               "img-src 'self' data: blob: https:",
               "font-src 'self' data:",
               "connect-src 'self' https://api.stripe.com https://*.neon.tech wss:",
-              "frame-src https://js.stripe.com https://hooks.stripe.com",
+              "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
               "frame-ancestors 'none'",
               "object-src 'none'",
               "base-uri 'self'",
@@ -103,6 +108,15 @@ const nextConfig = {
             value: '0',
           },
         ],
+      },
+      {
+        // Demo documents are framed by the My Kulsan reader: same-origin framing and the PDF viewer must be allowed.
+        source: '/demo-docs/:path*',
+        headers: [{ key: 'Content-Security-Policy', value: DOCUMENT_CSP }],
+      },
+      {
+        source: '/api/kulsan/documents/:path*',
+        headers: [{ key: 'Content-Security-Policy', value: DOCUMENT_CSP }],
       },
       {
         // Payload Live Preview iframe — homepage locale root (/fr, /en)

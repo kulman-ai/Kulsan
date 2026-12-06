@@ -1,5 +1,5 @@
 // Server only: company knowledge memory of My Kulsan.
-import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm"
+import { and, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm"
 import { db } from "@/db"
 import { knowledgeItemVersions, knowledgeItems, users } from "@/db/schema"
 import { getCurrentUser } from "@/lib/auth"
@@ -277,6 +277,24 @@ export async function getVisibleItems(ctx: KulsanContext, ids: string[]): Promis
   return new Map(rows.map((r) => [r.id, toRetrieved(r)]))
 }
 
+/** Serving a document file follows the cards: the caller needs to see a validated, non-archived card whose sourceRef points at it. */
+export async function canReadDocument(ctx: KulsanContext, documentUrl: string): Promise<boolean> {
+  if (!can(ctx, "brain.view")) return false
+  const [row] = await db
+    .select({ id: knowledgeItems.id })
+    .from(knowledgeItems)
+    .innerJoin(users, eq(users.id, knowledgeItems.authorId))
+    .where(and(
+      eq(knowledgeItems.companyId, ctx.companyId),
+      eq(knowledgeItems.status, "validated"),
+      eq(knowledgeItems.archived, false),
+      visibleTo(ctx),
+      or(eq(knowledgeItems.sourceRef, documentUrl), like(knowledgeItems.sourceRef, `${documentUrl}#%`)),
+    ))
+    .limit(1)
+  return Boolean(row)
+}
+
 /** RM3: only validated, non-archived items of the caller's own company that the caller may see. */
 export function retrieveKnowledge(ctx: KulsanContext, query: string, limit = 5) {
   return searchValidated(ctx, { query }, limit)
@@ -303,6 +321,7 @@ export async function editValidated(ctx: KulsanContext, id: string, patch: EditP
   requirePermission(ctx, "knowledge.edit", "Your role cannot edit shared cards.")
   const item = await visibleItem(ctx, id)
   if (item.status !== "validated") throw new KnowledgeError(409, "Only the author can edit a card that is not shared yet.")
+  if (item.visibility === "private" && item.authorId !== ctx.userId) throw new KnowledgeError(403, "Only its author can change a private card.")
   if (patch.visibility && patch.visibility !== item.visibility && item.authorId !== ctx.userId && ctx.access.role !== "company_admin") {
     throw new KnowledgeError(403, "Only the author or a company admin can change who sees this card.")
   }
@@ -325,6 +344,7 @@ export async function setKnowledgeArchived(ctx: KulsanContext, id: string, archi
   requirePermission(ctx, "knowledge.delete", "Your role cannot archive cards.")
   const item = await visibleItem(ctx, id)
   if (item.status !== "validated") throw new KnowledgeError(409, "Only shared cards can be archived.")
+  if (item.visibility === "private" && item.authorId !== ctx.userId) throw new KnowledgeError(403, "Only its author can change a private card.")
   const [row] = await db
     .update(knowledgeItems)
     .set({ archived, archivedAt: archived ? new Date() : null, updatedAt: new Date() })

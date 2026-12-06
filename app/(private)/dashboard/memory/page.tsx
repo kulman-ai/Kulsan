@@ -16,6 +16,7 @@ import {
   CATEGORY_LABELS,
   KNOWLEDGE_CATEGORIES,
   KNOWLEDGE_VISIBILITIES,
+  parseLocalDocument,
   VISIBILITY_LABELS,
   type KnowledgeCategory,
   type KnowledgeVersionView,
@@ -295,7 +296,15 @@ export default function MemoryPage() {
                   <p className="mt-auto pt-2 text-xs text-muted-foreground">
                     {item.author}
                     {item.team ? ` · ${item.team}` : ""}
-                    {item.sourceRef ? ` · ${item.sourceRef}` : ""}
+                    {item.sourceRef && !parseLocalDocument(item.sourceRef) ? ` · ${item.sourceRef}` : ""}
+                    {parseLocalDocument(item.sourceRef) && (
+                      <>
+                        {" · "}
+                        <a href={item.sourceRef ?? undefined} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">
+                          Open the {parseLocalDocument(item.sourceRef)?.type === "xlsx" ? "Excel file" : "PDF"}
+                        </a>
+                      </>
+                    )}
                     {item.validatedAt && (
                       <>
                         {" · Validated "}

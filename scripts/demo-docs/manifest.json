@@ -1,0 +1,953 @@
+[
+ {
+  "file": "cgv-2026-v3.pdf",
+  "title": "CGV 2026 v3",
+  "type": "pdf",
+  "location": "public",
+  "visibility": "company",
+  "author": "nadia",
+  "department": null,
+  "pages": 3,
+  "sections": [
+   {
+    "heading": "Objet et champ d'application",
+    "page": 1,
+    "text": "Les présentes conditions générales de vente (CGV) s'appliquent à toute commande de meubles, d'agencements et de prestations de pose passée auprès de la société Atelier Morel, atelier d'ébénisterie situé 12 rue des Charpentiers, 59000 Lille (SIREN 912 345 678 (fictif)).\nElles sont remises au client avec chaque devis. La signature du devis vaut acceptation sans réserve des CGV. Toute dérogation doit figurer par écrit sur le devis ou dans un accord-cadre signé par le Directeur (par exemple l'accord-cadre conclu avec un client hôtelier).\nVersion 3 (janvier 2026) : mise à jour de la TVA sur travaux de rénovation, des pénalités de retard et de l'indemnité forfaitaire de recouvrement. Toute modification de la clause de garantie doit être approuvée par Marc Morel.",
+    "category": "sales",
+    "kind": "rule"
+   },
+   {
+    "heading": "Devis, commande et acompte",
+    "page": 1,
+    "text": "Le devis est gratuit et valable 30 jours à compter de sa date d'émission, car le prix du bois évolue chaque mois. Passé ce délai, l'atelier peut le réviser.\nÉtape | Règle | Responsable\nRemise | Remise maximale de 12 % sans accord du Directeur. Au-delà : approbation de Marc Morel avant envoi. | Équipe commerciale\nMontant supérieur à 15 000 € HT | Relecture du devis par Claire Petit avant envoi au client. | Comptabilité\nMontant supérieur à 40 000 € HT | Signature du devis par Marc Morel. | Direction\nAcompte | 30 % du montant à la commande pour tout nouveau client, solde à la livraison. | Comptabilité\nLa commande n'est ferme qu'après retour du devis signé, réception de l'acompte et validation du plan 3D par le client. Une modification du plan après lancement de la production peut entraîner un supplément et un nouveau délai.",
+    "category": "sales",
+    "kind": "rule"
+   },
+   {
+    "heading": "Prix et TVA",
+    "page": 1,
+    "text": "Les prix s'entendent en euros hors taxes, selon le tarif en vigueur à la date du devis (voir « Tarifs 2026 »). La TVA est ajoutée au taux applicable le jour de la facturation.\nSituation | Taux de TVA | Justificatif\nTravaux d'amélioration, de transformation, d'aménagement ou d'entretien dans un logement achevé depuis plus de 2 ans (France métropolitaine), pose comprise | 10 % | Attestation signée du client sur le devis ou la facture\nTravaux de rénovation énergétique éligibles | 5,5 % | Attestation signée du client\nLocal à usage autre que d'habitation, ou logement de moins de 2 ans | 20 % | Aucun\nFourniture de meubles sans pose | 20 % | Aucun (en cas de doute, avis de Claire Petit)\nPour bénéficier du taux de 10 %, le client doit « certifier sur le devis ou la facture » que les conditions sont remplies. L'atelier conserve 2 exemplaires de l'attestation « jusqu'au 31 décembre de la 5e année ». Source : https://entreprendre.service-public.gouv.fr/vosdroits/F23568 (consultée le 21/02/2026).",
+    "category": "finance",
+    "kind": "rule"
+   },
+   {
+    "heading": "Facturation",
+    "page": 2,
+    "text": "Chaque facture comporte les mentions obligatoires rappelées par l'administration (source : https://entreprendre.service-public.gouv.fr/vosdroits/F31808, consultée le 11/08/2026) :\n- date d'émission et numéro unique, dans une séquence continue (exemple : 2026-118) ;\n- date de la vente ou de la prestation ;\n- identité du vendeur et de l'acheteur, SIREN, adresse ;\n- désignation des produits et services, quantités, prix unitaire hors taxes ;\n- « taux de TVA applicable », total hors taxes, total TTC ;\n- date de paiement, taux des pénalités de retard et indemnité forfaitaire de 40 €.\nLe numéro de TVA de l'acheteur n'est pas exigé sur une facture d'un montant inférieur ou égal à 150 € HT. Les nouvelles mentions liées à la facturation électronique s'appliquent aux grandes entreprises dès le 1er septembre 2026 et aux PME comme Atelier Morel « à partir du 1er septembre 2027 » : la préparation est suivie par Nadia Lefèvre.",
+    "category": "finance",
+    "kind": "rule"
+   },
+   {
+    "heading": "Paiement et pénalités de retard",
+    "page": 2,
+    "text": "Sauf accord écrit contraire, les factures sont payables à 30 jours fin de mois . Les clients ayant un accord-cadre peuvent bénéficier d'un délai plus long, jamais supérieur à 45 jours .\nRappel légal : « en principe, le délai de paiement est de 30 jours à partir de la réception de la marchandise », avec une dérogation possible « de 60 jours à compter de la date d'émission de la facture ». Les délais d'Atelier Morel restent dans ces limites (source : https://entreprendre.service-public.gouv.fr/vosdroits/F23211, consultée le 07/08/2026).\nRetard de paiement | Conséquence\nDès le lendemain de l'échéance | Pénalités de retard égales à 3 fois le taux de l'intérêt légal, taux minimal prévu par la loi (« les pénalités de retard ne peuvent pas être inférieures à 3 fois le taux de l'intérêt légal »).\nDès le premier jour de retard | Indemnité forfaitaire de recouvrement de 40 €, due « une seule fois et non à chaque jour de retard ».\nJour +5, +15, +30 | Relance par e-mail, appel de la comptabilité, mise en demeure signée par Marc Morel.",
+    "category": "finance",
+    "kind": "rule"
+   },
+   {
+    "heading": "Livraison, pose et déplacements",
+    "page": 3,
+    "text": "Les délais indiqués sont donnés à titre indicatif. Le chêne massif est livré par notre fournisseur en 10 jours ouvrés (15 jours en août). La gamme standard est livrée en 6 semaines environ après réception de l'acompte et validation du plan.\n- Déplacement du poseur : 0,60 € par km à partir de l'atelier de Lille, gratuit dans un rayon de 15 km.\n- La date de pose est confirmée 48 heures à l'avance. Le client libère l'accès et les réseaux (eau, électricité, évacuations).\n- Réserves : à noter sur le bon de livraison, avec photos, le jour de la livraison.",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Garantie",
+    "page": 3,
+    "text": "L'atelier garantit la structure des meubles en bois massif pendant 10 ans , et la quincaillerie et les finitions pendant 2 ans , à compter de la date de livraison. Le détail de la prise en charge figure dans la politique SAV et garantie.\nSont exclus : l'usure normale, les dégâts des eaux, l'exposition prolongée au soleil, un entretien non conforme ou une modification du meuble par un tiers.",
+    "category": "sales",
+    "kind": "rule"
+   },
+   {
+    "heading": "Échantillons, données personnelles et litiges",
+    "page": 3,
+    "text": "Trois échantillons de bois sont offerts par client, puis facturés 15 € pièce, déduits de la commande si elle est signée dans les 2 mois.\nLes données du client sont utilisées pour la commande, la facturation et le service après-vente, et conservées selon la politique informatique et données. Le client dispose d'un droit d'accès, de rectification et d'effacement en écrivant à l'atelier.\nLes CGV sont soumises au droit français. À défaut d'accord amiable ou de médiation, le tribunal compétent est celui de Lille pour les clients professionnels.\nValidation juridique : la rédaction définitive de ces CGV doit être relue par un juriste avant toute diffusion réelle.\nSignataires : Pour Atelier Morel (Marc Morel, Directeur) ; Le client (Lu et approuvé, date et signature)",
+    "category": "sales",
+    "kind": "rule"
+   }
+  ]
+ },
+ {
+  "file": "tarifs-2026.pdf",
+  "title": "Tarifs 2026",
+  "type": "pdf",
+  "location": "public",
+  "visibility": "company",
+  "author": "nadia",
+  "department": null,
+  "pages": 2,
+  "sections": [
+   {
+    "heading": "Cuisines",
+    "page": 1,
+    "text": "Prix hors taxes, fourniture et fabrication en atelier. La pose est facturée à part (voir « Prestations et taux horaires »). Gamme standard livrée en 6 semaines environ.\nRéférence | Désignation | Unité | Prix HT\nK-FLA | Cuisine Flandre, chêne massif, 3 m linéaires (hors électroménager) | cuisine | 9 800 €\nK-BEF | Cuisine Beffroi, noyer massif, 3 m linéaires | cuisine | 12 600 €\nK-WEP | Cuisine Weppes, façades laquées, 3 m linéaires | cuisine | 7 400 €\nK-ILT | Îlot central chêne, 2,40 m | îlot | 3 900 €\nK-PTR | Plan de travail chêne, huile dure | mètre linéaire | 420 €",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Dressings",
+    "page": 1,
+    "text": "Référence | Désignation | Unité | Prix HT\nD-LYS | Dressing Lys, portes coulissantes, 2 m | dressing | 3 600 €\nD-OPA | Dressing Opale sur mesure (sous pente) | mètre linéaire | 1 150 €\nD-AME | Aménagement intérieur (tiroirs, penderie) | module | 280 €\nLe dressing sur mesure (Opale) est livré en 8 à 12 semaines selon le chantier. Un relevé de cotes sur place est nécessaire.",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Tables",
+    "page": 1,
+    "text": "Référence | Désignation | Unité | Prix HT\nT-VAU | Table Vauban, chêne massif, 200 x 95 cm | table | 1 850 €\nT-CIT | Table Citadelle, ronde, noyer, Ø 120 cm | table | 1 450 €\nT-MAR | Table basse Marquette, chêne, 110 x 60 cm | table | 520 €\nT-ALL | Allonge supplémentaire 50 cm (Vauban) | allonge | 240 €",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Prestations et taux horaires",
+    "page": 2,
+    "text": "Référence | Prestation | Prix HT\nH-EBE | Heure ébéniste (atelier) | 62 € / heure\nH-FIN | Heure finition (atelier) | 54 € / heure\nH-POS | Heure pose chez le client | 70 € / heure\nDEP | Déplacement du poseur (au-delà de 15 km de Lille) | 0,60 € / km\nECH | Échantillon de bois (3 offerts par client, puis à l'unité) | 15 €\nLe tarif horaire minimal facturable est de 54 € HT. Aucune prestation ne peut être vendue en dessous, quelle que soit la remise.",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Remises, TVA et conditions",
+    "page": 2,
+    "text": "- Remise maximale sans accord du Directeur : 12 %. Client hôtelier sous accord-cadre : 8 % sur toutes les commandes.\n- Devis valable 30 jours. Acompte de 30 % pour un nouveau client.\n- TVA : 10 % sur les travaux dans un logement de plus de 2 ans avec attestation du client, 5,5 % en rénovation énergétique, 20 % dans les autres cas (voir CGV 2026 v3).\n- Paiement à 30 jours fin de mois, 45 jours maximum.\n- Tarifs 2026 valables jusqu'au 31 décembre 2026. Une révision de 4 % est prévue en janvier 2027 pour la gamme standard.",
+    "category": "sales",
+    "kind": "figure"
+   }
+  ]
+ },
+ {
+  "file": "catalogue-produits-2026.pdf",
+  "title": "Catalogue produits 2026",
+  "type": "pdf",
+  "location": "public",
+  "visibility": "company",
+  "author": "nadia",
+  "department": null,
+  "pages": 2,
+  "sections": [
+   {
+    "heading": "Cuisines",
+    "page": 1,
+    "text": "Modèle | Essence et façades | Dimensions de référence | Délai\nFlandre (K-FLA) | Chêne massif, façades à cadre | 3 m linéaires, profondeur 60 cm, hauteur 90 cm | 6 semaines (gamme standard)\nBeffroi (K-BEF) | Noyer massif, façades planes | 3 m linéaires, profondeur 60 cm, hauteur 90 cm | 8 à 10 semaines\nWeppes (K-WEP) | Médium laqué, 12 coloris | 3 m linéaires, profondeur 60 cm, hauteur 90 cm | 6 semaines (gamme standard)\nÎlot (K-ILT) | Chêne massif, plateau 40 mm | 240 x 100 cm, hauteur 90 cm | 6 semaines\nLes plans de travail en chêne reçoivent 3 couches d'huile dure, avec 24 heures entre deux couches. Toute cuisine commence par un relevé de cotes sur place, puis un plan 3D validé par le client.",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Dressings",
+    "page": 1,
+    "text": "Modèle | Description | Dimensions | Délai\nLys (D-LYS) | Caisson chêne, 2 portes coulissantes, 1 penderie, 3 tiroirs | 200 x 60 cm, hauteur 240 cm | 6 semaines\nOpale (D-OPA) | Sur mesure sous pente ou en alcôve, façades au choix | À la demande, au mètre linéaire | 8 à 12 semaines\nAménagement (D-AME) | Module intérieur : tiroir, penderie ou étagères | Largeur 40 à 100 cm | Avec le dressing",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Tables",
+    "page": 1,
+    "text": "Modèle | Description | Dimensions | Poids\nVauban (T-VAU) | Chêne massif, 1 allonge possible de 50 cm (T-ALL) | 200 x 95 cm, hauteur 75 cm | environ 48 kg\nCitadelle (T-CIT) | Noyer massif, pied central | Ø 120 cm, hauteur 75 cm | environ 36 kg\nMarquette (T-MAR) | Table basse chêne, plateau 30 mm | 110 x 60 cm, hauteur 40 cm | environ 18 kg",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Finitions",
+    "page": 2,
+    "text": "Finition | Usage | Application\nNaturel huilé | Chêne, tables et plans de travail | Huile dure, 3 couches\nBlanchi | Chêne, meubles d'intérieur | Vernis aqueux mat, 2 couches\nFumé | Chêne et noyer, meubles d'intérieur | Vernis aqueux mat, 2 couches\nTrois échantillons sont offerts par client, puis facturés 15 € pièce. Le showroom de Lille présente les 3 finitions du chêne.",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Options, entretien et commande",
+    "page": 2,
+    "text": "Options :\n- Poignées en bois tourné (chêne ou noyer), poignées métal noir ou laiton.\n- Éclairage LED sous meuble, prises intégrées dans le plan de travail.\n- Tiroirs à l'anglaise, coulisses à fermeture amortie, rangements d'angle.\n- Les options sont chiffrées sur devis : elles ne figurent pas dans le tarif 2026.\nEntretien :\nLes surfaces vernies se nettoient à l'éponge humide, sans produit abrasif. Les plans de travail huilés reçoivent une huile d'entretien une à deux fois par an. Les taches d'eau se traitent immédiatement.\nComment commander :\n1. Visite du showroom de Lille ou prise de rendez-vous, avec échantillons (3 offerts).\n2. Relevé de cotes sur place, puis plan 3D validé par le client.\n3. Devis valable 30 jours, signé avec l'acompte de 30 % pour un nouveau client.\n4. Fabrication en atelier, puis pose confirmée 48 heures à l'avance.\n5. Garantie de 10 ans sur la structure en bois massif et de 2 ans sur la quincaillerie et les finitions.",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Clients professionnels",
+    "page": 2,
+    "text": "Les hôtels, restaurants et cabinets peuvent commander des séries : tables Vauban pour les salles de restaurant, dressings Opale pour les chambres, comptoirs sur mesure. Les conditions particulières d'un grand compte sont fixées par un accord-cadre signé par le Directeur ; l'équipe commerciale ne les négocie pas.\nPour un projet de plus de 15 000 € HT, le devis est relu par la comptabilité avant envoi, ce qui ajoute 2 jours ouvrés au délai.",
+    "category": "sales",
+    "kind": "figure"
+   }
+  ]
+ },
+ {
+  "file": "procedure-validation-devis.pdf",
+  "title": "Procédure de validation des devis",
+  "type": "pdf",
+  "location": "public",
+  "visibility": "company",
+  "author": "nadia",
+  "department": null,
+  "pages": 3,
+  "sections": [
+   {
+    "heading": "Objet",
+    "page": 1,
+    "text": "Cette procédure fixe le circuit de validation d'un devis avant son envoi au client. Elle s'applique à tous les devis, quel que soit le produit, et complète les CGV 2026 v3 et le tarif 2026.",
+    "category": "sales",
+    "kind": "method"
+   },
+   {
+    "heading": "Seuils de validation",
+    "page": 1,
+    "text": "Situation | Validation requise | Délai de réponse\nRemise jusqu'à 12 % | Aucune validation supplémentaire | Immédiat\nRemise supérieure à 12 % | Accord de Marc Morel | 2 jours ouvrés\nMontant supérieur à 15 000 € HT | Relecture de Claire Petit avant envoi | 2 jours ouvrés\nMontant supérieur à 40 000 € HT | Signature de Marc Morel | 3 jours ouvrés\nTaux horaire inférieur à 54 € | Interdit, quelle que soit la remise | Sans objet\nModification de la clause de garantie | Accord de Marc Morel | 3 jours ouvrés",
+    "category": "sales",
+    "kind": "method"
+   },
+   {
+    "heading": "Étapes du circuit",
+    "page": 1,
+    "text": "1. Relevé de cotes sur place puis plan 3D.\n2. Rédaction du devis avec le modèle 2026 (v3), validité de 30 jours.\n3. Contrôle du taux de TVA : 10 % avec attestation signée du client si le logement a plus de 2 ans, sinon 20 %.\n4. Vérification de la remise, de la marge et du taux horaire par rapport aux règles actives dans KULSAN.\n5. Validation selon les seuils ci-dessus, puis envoi au client.\n6. Relance commerciale 2 jours après le showroom, devis envoyé sous 5 jours, dernière relance au jour 15.\nLes règles chiffrées (remise maximale, acompte, seuils) sont celles approuvées dans le Harness de KULSAN. En cas d'écart avec ce document, la règle active du Harness fait foi.",
+    "category": "sales",
+    "kind": "method"
+   },
+   {
+    "heading": "Acompte, conditions et traçabilité",
+    "page": 1,
+    "text": "- Nouveau client : acompte de 30 % à la commande, solde à la livraison.\n- Paiement à 30 jours fin de mois, 45 jours au maximum, y compris pour un accord-cadre.\n- L'attestation de TVA à 10 % est conservée en 2 exemplaires jusqu'au 31 décembre de la 5e année.\n- Le dossier est classé selon la règle ANNÉE-CLIENT-PROJET (exemple : 2026-DUPONT-CUISINE), avec les sous-dossiers Plans, Devis, Factures, Photos.\nSignataires : Responsable comptabilité (Claire Petit) ; Directeur (Marc Morel)",
+    "category": "sales",
+    "kind": "method"
+   },
+   {
+    "heading": "Exemples chiffrés",
+    "page": 2,
+    "text": "Cas | Validation | Pourquoi\nCuisine Flandre à 9 800 € HT, remise de 5 % | Aucune | Remise sous 12 %, montant sous 15 000 €\nCuisine et îlot à 18 500 € HT, remise de 10 % | Claire Petit avant envoi | Montant supérieur à 15 000 € HT\nRestaurant : 14 tables Vauban, 31 000 € HT | Claire Petit avant envoi | Montant supérieur à 15 000 € HT, inférieur à 40 000 €\nProjet de chambres à 44 000 € HT | Claire Petit puis signature de Marc Morel | Montant supérieur à 40 000 € HT\nDressing à 8 000 € HT, remise de 15 % | Accord de Marc Morel | Remise supérieure à 12 %",
+    "category": "sales",
+    "kind": "method"
+   },
+   {
+    "heading": "Rôles et responsabilités",
+    "page": 2,
+    "text": "Rôle | Responsabilité\nÉquipe commerciale (Léo Martin, Marc Morel) | Préparer le devis, appliquer le tarif, vérifier la TVA, expliquer les CGV au client\nClaire Petit | Relire les devis de plus de 15 000 € HT, contrôler la marge et le taux horaire, suivre l'acompte\nSophie Durand | Enregistrer la commande, émettre l'acompte et suivre les encaissements\nMarc Morel | Accorder les remises supérieures à 12 %, signer au-dessus de 40 000 € HT, approuver toute modification de la garantie\nNadia Lefèvre | Tenir à jour les règles dans KULSAN et le modèle de devis 2026 (v3)",
+    "category": "sales",
+    "kind": "method"
+   },
+   {
+    "heading": "Cas particuliers",
+    "page": 2,
+    "text": "- Client hôtelier sous accord-cadre : remise de 8 % sur toutes les commandes, paiement à 45 jours, contact uniquement par Marc Morel.\n- Devis périmé (plus de 30 jours) : le devis est refait au tarif du jour, sans validation supplémentaire si le montant et la remise restent dans les seuils.\n- Modification du plan après acceptation : avenant au devis, mêmes seuils de validation sur le montant total.\n- Réparation de moins de 300 € : approuvée par Claire Petit, sans passer par le Directeur (voir politique SAV et garantie).\n- Commande urgente : le délai de la gamme standard (6 semaines) ne se raccourcit pas sans l'accord du chef d'atelier.",
+    "category": "sales",
+    "kind": "method"
+   },
+   {
+    "heading": "Contrôle et indicateurs",
+    "page": 3,
+    "text": "Indicateur | Objectif | Suivi\nDélai d'envoi d'un devis après la visite | 5 jours au maximum | Hebdomadaire\nDevis de plus de 15 000 € relus avant envoi | 100 % | Mensuel, Claire Petit\nRemises supérieures à 12 % sans accord | 0 | Mensuel, Claire Petit\nDevis envoyés avec attestation de TVA à 10 % quand elle s'applique | 100 % | Trimestriel, Nadia Lefèvre",
+    "category": "sales",
+    "kind": "method"
+   }
+  ]
+ },
+ {
+  "file": "politique-sav-garantie.pdf",
+  "title": "Politique SAV et garantie",
+  "type": "pdf",
+  "location": "public",
+  "visibility": "company",
+  "author": "nadia",
+  "department": null,
+  "pages": 2,
+  "sections": [
+   {
+    "heading": "Garanties",
+    "page": 1,
+    "text": "Élément | Durée | Point de départ\nStructure des meubles en bois massif | 10 ans | Date de livraison\nQuincaillerie (charnières, coulisses, poignées) | 2 ans | Date de livraison\nFinitions (huile, vernis, laque) | 2 ans | Date de livraison\nPrestation de pose | 2 ans | Date de fin de chantier\nToute modification de la clause de garantie du modèle de contrat nécessite l'accord de Marc Morel.",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Procédure en cas de défaut",
+    "page": 1,
+    "text": "1. Le client signale le défaut par téléphone ou e-mail, avec photos.\n2. Le collaborateur photographie le défaut et ouvre un ticket dans la feuille SAV.\n3. Une visite est proposée sous 5 jours ouvrés.\n4. Le chef d'atelier évalue la cause : défaut de fabrication ou de pose, ou cause extérieure.\n5. Réparation planifiée dans le planning de production, puis fermeture du ticket avec photos.",
+    "category": "operations",
+    "kind": "workaround"
+   },
+   {
+    "heading": "Qui approuve quoi",
+    "page": 1,
+    "text": "Coût de la réparation | Approbation\nJusqu'à 300 € HT | Claire Petit, sans passer par le Directeur\nAu-delà de 300 € HT | Marc Morel\nGeste commercial (avoir) | Marc Morel, avoir émis par la comptabilité\nLes réparations sous garantie sont gratuites. Hors garantie, elles sont facturées au tarif horaire en vigueur (62 € l'heure d'atelier, 54 € l'heure de finition, 70 € l'heure de pose, déplacement en sus au-delà de 15 km).",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Exclusions et conseils d'entretien",
+    "page": 1,
+    "text": "- Exclus : usure normale, dégâts des eaux, exposition solaire prolongée, entretien non conforme, modification par un tiers.\n- Meubles vernis : nettoyage à l'éponge humide, sans produit abrasif.\n- Plans de travail huilés : huile d'entretien 1 à 2 fois par an.\nUn meuble réparé conserve la garantie d'origine. Un défaut non pris en charge est expliqué au client par écrit.",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Exemples de cas",
+    "page": 2,
+    "text": "Situation | Décision\nCharnière qui se détache 14 mois après la livraison | Garantie quincaillerie (2 ans) : remplacement gratuit\nFissure d'un plateau en chêne massif 4 ans après la livraison | Garantie structure (10 ans) : expertise par le chef d'atelier, réparation ou remplacement gratuit si le défaut vient de la fabrication\nVernis qui s'écaille après un nettoyage à l'acétone | Hors garantie (entretien non conforme) : devis de réparation\nDégât des eaux sous un évier | Exclu : conseil au client de contacter son assurance\nDéfaut constaté le jour de la livraison | Réserve sur le bon de livraison, visite sous 5 jours ouvrés",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Délais de traitement",
+    "page": 2,
+    "text": "Étape | Délai maximal\nAccusé de réception du signalement | 1 jour ouvré\nProposition de visite | 5 jours ouvrés\nDécision de prise en charge | 2 jours ouvrés après la visite\nRéparation planifiée | Sous 15 jours ouvrés, selon la charge de l'atelier\nSi le délai ne peut pas être tenu, Nadia Lefèvre prévient le client et propose une nouvelle date.",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Contact et suivi",
+    "page": 2,
+    "text": "Le client contacte l'atelier par téléphone ou par e-mail. Chaque signalement est enregistré dans la feuille SAV, avec la date, la photo, la décision et le coût. Un point mensuel entre Nadia Lefèvre et Claire Petit passe en revue les tickets ouverts et le coût du SAV.",
+    "category": "operations",
+    "kind": "rule"
+   }
+  ]
+ },
+ {
+  "file": "livret-accueil-salaries.pdf",
+  "title": "Livret du salarié",
+  "type": "pdf",
+  "location": "public",
+  "visibility": "company",
+  "author": "nadia",
+  "department": null,
+  "pages": 2,
+  "sections": [
+   {
+    "heading": "Présentation de l'atelier",
+    "page": 1,
+    "text": "Atelier Morel est un atelier d'ébénisterie de Lille qui fabrique des cuisines, des dressings et des tables en bois massif pour des particuliers et des clients professionnels, notamment des hôtels et des restaurants. L'équipe compte 10 personnes : la direction, la comptabilité, l'atelier et la pose.\nFonction | Personne | À contacter pour\nDirecteur | Marc Morel | Décisions, remises, signatures, recrutement\nExploitation et informatique | Nadia Lefèvre | Comptes, matériel, planning, congés\nComptabilité | Claire Petit, Sophie Durand | Notes de frais, paie, factures\nAtelier | Julien Roux (chef d'atelier), Amine Bensaïd, Camille Dubois, Lucas Vidal (apprenti) | Fabrication, sécurité machines\nPose | Thomas Garnier | Installations, camionnette\nCommercial | Léo Martin (stagiaire) | Showroom, relances de devis",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Horaires et organisation",
+    "page": 1,
+    "text": "- Durée du travail : 35 heures par semaine.\n- Atelier : du lundi au jeudi de 8 h à 12 h et de 13 h à 16 h 30, le vendredi de 8 h à 12 h.\n- Bureaux et showroom : du lundi au vendredi, 9 h à 12 h 30 et 13 h 30 à 17 h 30.\n- Une réunion de 15 minutes est proposée le lundi à 8 h pour partager les installations de la semaine.\nLes heures supplémentaires sont réalisées sur demande préalable de Marc Morel. Un plafond interne de 8 heures par personne et par semaine est à l'étude pour la haute saison avant Noël : la règle est en attente d'approbation dans KULSAN et n'est pas encore en vigueur.",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Congés payés",
+    "page": 1,
+    "text": "Le salarié acquiert « 2,5 jours ouvrables » de congés par mois de travail, soit « 30 jours ouvrables (5 semaines) » par an. La durée maximale de congés pris en une fois est de « 24 jours ouvrables de congés consécutifs ». Le congé principal se prend « du 1er mai au 31 octobre ». Source : https://www.service-public.gouv.fr/particuliers/vosdroits/F2258 (consultée le 30/04/2026).\n- Toute demande se fait au moins 3 semaines à l'avance dans le calendrier partagé.\n- Pas plus de 2 personnes de l'atelier absentes en même temps.\n- Fermeture annuelle de l'atelier : 2 semaines en août (dates fixées chaque année en mars).\n- Les soldes de chacun sont suivis dans le tableau de suivi des congés et absences.",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Absences, maladie et accident",
+    "page": 2,
+    "text": "- Maladie : prévenir Nadia Lefèvre avant 9 h le premier jour, envoyer l'arrêt de travail sous 48 heures.\n- Accident du travail ou de trajet : prévenir Nadia le jour même ; la déclaration est faite par l'entreprise.\n- Rendez-vous médicaux et absences exceptionnelles : demande préalable à Nadia.",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Santé, sécurité et équipements",
+    "page": 2,
+    "text": "Les règles de sécurité de l'atelier sont obligatoires pour tous, y compris les stagiaires et les visiteurs. Personne n'utilise la scie à format ou la toupie seul avant d'avoir une autorisation signée. Les stagiaires ne les utilisent jamais. Voir le document « Règles de sécurité atelier ».",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Frais, matériel et informatique",
+    "page": 2,
+    "text": "Les notes de frais suivent la politique de notes de frais (justificatifs sous 30 jours, repas plafonnés à 20 € par personne). Les outils perdus sur chantier sont déclarés sous 48 heures à Sophie Durand. Les comptes informatiques et l'usage des outils sont décrits dans la politique informatique et données.\nSignataires : Le salarié (Nom et signature) ; Pour Atelier Morel (Nadia Lefèvre)",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Congés et absences : exemples",
+    "page": 2,
+    "text": "Situation | Règle\nDemande de 2 semaines en juillet | Demande au moins 3 semaines avant, dans le calendrier partagé\n3e personne de l'atelier veut les mêmes dates | Refus : 2 personnes de l'atelier au maximum en même temps\nSalarié souhaitant 4 semaines de suite en été | Limite de 24 jours ouvrables consécutifs\nFermeture annuelle d'août | Comptée dans les congés de chacun, sauf stagiaire",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Rémunération et paie",
+    "page": 2,
+    "text": "- Le salaire est versé le dernier jour ouvré du mois, avec la fiche de paie remise par Claire Petit.\n- Les notes de frais validées sont remboursées avec la paie du mois.\n- Les heures supplémentaires approuvées sont payées ou récupérées, au choix décidé avec Marc Morel.",
+    "category": "hr",
+    "kind": "rule"
+   }
+  ]
+ },
+ {
+  "file": "regles-securite-atelier.pdf",
+  "title": "Règles de sécurité atelier",
+  "type": "pdf",
+  "location": "public",
+  "visibility": "company",
+  "author": "nadia",
+  "department": null,
+  "pages": 2,
+  "sections": [
+   {
+    "heading": "Principes",
+    "page": 1,
+    "text": "- Aucune machine dangereuse n'est utilisée seul, sans autorisation signée.\n- Les stagiaires n'utilisent jamais la scie à format ni la toupie.\n- Tout danger ou presque-accident est signalé à Julien Roux le jour même.\n- Le téléphone reste dans le casier pendant l'usage des machines.",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Autorisations machines",
+    "page": 1,
+    "text": "Machine | Autorisation signée | Stagiaire | Apprenti\nScie à format | Obligatoire | Interdit | Sous surveillance de Julien Roux\nToupie (toupie d'établi) | Obligatoire | Interdit | Sous surveillance de Julien Roux\nRaboteuse et dégauchisseuse | Obligatoire | Interdit | Sous surveillance\nPonceuse à bande, défonceuse portative | Obligatoire | Sous surveillance | Autorisé après formation\nOutillage à main et visseuse | Non | Autorisé | Autorisé\nL'autorisation est signée par Julien Roux et Marc Morel après une formation pratique, et renouvelée chaque année. La liste des personnes autorisées est affichée à l'entrée de l'atelier.",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Équipements de protection",
+    "page": 1,
+    "text": "Poste | Protection obligatoire\nSciage, toupillage, rabotage | Casque anti-bruit, lunettes, gants interdits près des lames, masque anti-poussière\nPonçage | Masque FFP2, lunettes, casque anti-bruit\nFinition et vernis | Masque à cartouche, gants nitrile, lunettes, ventilation allumée\nManutention et pose | Chaussures de sécurité, gants de manutention",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Poussières, produits et incendie",
+    "page": 1,
+    "text": "- Aspiration allumée avant chaque machine ; sacs vidés tous les vendredis.\n- Produits de finition stockés dans l'armoire ventilée ; chiffons imbibés d'huile jetés dans le bac métallique fermé, qui est vidé chaque soir.\n- Extincteurs vérifiés une fois par an (dernière vérification : 6 mars 2026). Issues de secours dégagées en permanence.\n- Interdiction de fumer dans l'atelier et dans la camionnette.",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Secours et accidents",
+    "page": 2,
+    "text": "1. Protéger la victime, couper la machine.\n2. Appeler le 15 ou le 112, puis Julien Roux.\n3. Secouristes de l'atelier : Julien Roux et Camille Dubois (formation à jour en 2026).\n4. Prévenir Nadia Lefèvre le jour même pour la déclaration d'accident du travail.\nUn manquement répété à ces règles peut donner lieu à une sanction disciplinaire. Toute question relevant de la sécurité critique est validée par le Directeur et, si besoin, par un professionnel de la prévention.",
+    "category": "hr",
+    "kind": "rule"
+   }
+  ]
+ },
+ {
+  "file": "checklist-integration.pdf",
+  "title": "Checklist d'intégration",
+  "type": "pdf",
+  "location": "public",
+  "visibility": "company",
+  "author": "nadia",
+  "department": null,
+  "pages": 2,
+  "sections": [
+   {
+    "heading": "Avant l'arrivée",
+    "page": 1,
+    "text": "Action | Responsable | Échéance\nPréparer le contrat et le livret du salarié | Claire Petit | J-7\nCommander les équipements de protection à la taille | Julien Roux | J-7\nRéserver un poste et un casier | Nadia Lefèvre | J-3\nPrévenir l'équipe de l'arrivée | Marc Morel | J-3",
+    "category": "hr",
+    "kind": "method"
+   },
+   {
+    "heading": "Jour 1",
+    "page": 1,
+    "text": "1. Accueil par Marc Morel et présentation de l'équipe.\n2. Tour de sécurité de l'atelier et remise des équipements de protection, avec les autorisations machines à signer (aucune autorisation pour un stagiaire sur la scie à format et la toupie).\n3. Création des comptes par Nadia Lefèvre : e-mail, messagerie instantanée et KULSAN, le jour même.\n4. Signature du livret du salarié, des règles de sécurité et de la politique informatique.",
+    "category": "hr",
+    "kind": "method"
+   },
+   {
+    "heading": "Première semaine",
+    "page": 1,
+    "text": "- Accompagnement d'un ébéniste (Julien Roux ou Amine Bensaïd) sur un chantier d'atelier.\n- Visite du showroom et lecture du catalogue 2026 et du tarif 2026.\n- Prise en main de la messagerie, du calendrier partagé (congés, camionnette) et de KULSAN.\n- Point de fin de semaine avec Nadia Lefèvre : questions et ajustements.",
+    "category": "hr",
+    "kind": "method"
+   },
+   {
+    "heading": "Premier trimestre",
+    "page": 1,
+    "text": "Moment | Objectif | Avec qui\nJour 30 | Premiers gestes autonomes validés, bilan d'intégration | Julien Roux ou Claire Petit\nJour 60 | Formation aux machines autorisées, première autorisation signée si adapté au poste | Julien Roux, Marc Morel\nJour 90 | Entretien de fin de période d'intégration | Marc Morel\nPour les postes commerciaux et comptables, la formation porte sur la procédure de validation des devis, les CGV 2026 et la politique de notes de frais.",
+    "category": "hr",
+    "kind": "method"
+   },
+   {
+    "heading": "Documents à signer et contacts",
+    "page": 2,
+    "text": "Document | Signataire | Quand\nLivret du salarié | Le salarié et Nadia Lefèvre | Jour 1\nRègles de sécurité de l'atelier | Le salarié et Julien Roux | Jour 1\nPolitique informatique et données | Le salarié | Jour 1\nAutorisation machine (si le poste le prévoit) | Julien Roux et Marc Morel | Après la formation\nQuestions pendant les 3 premiers mois : Nadia Lefèvre pour l'organisation et l'informatique, Julien Roux pour l'atelier, Claire Petit pour la paie et les frais.",
+    "category": "hr",
+    "kind": "method"
+   },
+   {
+    "heading": "Matériel et accès à remettre",
+    "page": 2,
+    "text": "Poste | Matériel et accès\nAtelier | Équipements de protection, casier, accès à l'atelier, autorisations machines selon la formation\nCommercial et comptabilité | Ordinateur, e-mail, messagerie, KULSAN avec les droits du rôle, accès au dossier partagé\nPose | Équipements de protection, accès à la camionnette via le calendrier partagé, carte carburant",
+    "category": "hr",
+    "kind": "method"
+   }
+  ]
+ },
+ {
+  "file": "politique-informatique-donnees.pdf",
+  "title": "Politique informatique et données",
+  "type": "pdf",
+  "location": "public",
+  "visibility": "company",
+  "author": "nadia",
+  "department": null,
+  "pages": 2,
+  "sections": [
+   {
+    "heading": "Comptes et accès",
+    "page": 1,
+    "text": "- Chaque collaborateur reçoit son e-mail, sa messagerie instantanée et son accès à KULSAN le jour 1.\n- Les droits sont donnés selon le rôle : un stagiaire n'a pas les mêmes accès qu'un manager.\n- Le compte est suspendu le jour du départ de la personne, par Nadia Lefèvre.\n- Les comptes ne se partagent pas.",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Mots de passe et sécurité",
+    "page": 1,
+    "text": "- Mot de passe d'au moins 12 caractères, différent pour chaque service.\n- Les mots de passe d'administration sont stockés dans le gestionnaire de mots de passe de l'entreprise, jamais dans un document ni un message.\n- Verrouiller l'écran à chaque absence. Signaler tout e-mail suspect à Nadia avant de cliquer.\n- Aucun secret (mot de passe, clé) n'est saisi dans KULSAN ou dans un outil d'IA.",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Sauvegardes",
+    "page": 1,
+    "text": "Donnée | Fréquence | Contrôle\nPlans et devis | Chaque nuit | Test de restauration le premier lundi de chaque mois\nComptabilité | Chaque nuit | Contrôle mensuel par Claire Petit\nPhotos de chantier | Chaque semaine | Contrôle trimestriel",
+    "category": "operations",
+    "kind": "method"
+   },
+   {
+    "heading": "Classement des fichiers clients",
+    "page": 1,
+    "text": "Les dossiers sont nommés ANNÉE-CLIENT-PROJET, par exemple 2026-DUPONT-CUISINE, avec les sous-dossiers Plans, Devis, Factures et Photos. Le modèle de contrat à utiliser est le modèle 2026 (v3).\nLes dossiers clients sont conservés 5 ans après la dernière facture, sauf obligation légale plus longue. Cette durée interne doit être confirmée par un conseil juridique avant tout usage contractuel.",
+    "category": "documents",
+    "kind": "method"
+   },
+   {
+    "heading": "Usage de KULSAN et des outils d'IA",
+    "page": 1,
+    "text": "- KULSAN sert à retrouver et partager les règles et connaissances de l'atelier.\n- Chaque carte de connaissance a un auteur et une visibilité (entreprise, service ou privée).\n- Ne jamais saisir de données personnelles de clients au-delà du contact professionnel.\n- Une décision financière, juridique ou de sécurité critique est validée par un humain avant toute action.\n- Incident ou perte de données : prévenir Nadia Lefèvre immédiatement.",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Messagerie et calendrier partagé",
+    "page": 2,
+    "text": "- Chaque personne a une adresse e-mail professionnelle ; les messages professionnels n'utilisent jamais une adresse personnelle.\n- Le calendrier partagé contient les congés, les poses, le showroom et la camionnette.\n- Les pièces jointes de plus de 20 Mo passent par le dossier partagé.",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Postes de travail et appareils",
+    "page": 2,
+    "text": "- Les ordinateurs sont fournis et configurés par Nadia Lefèvre : disque chiffré, mises à jour automatiques.\n- Un appareil personnel ne se connecte pas aux données de l'entreprise sans accord de Nadia.\n- Perte ou vol d'un appareil : prévenir Nadia Lefèvre immédiatement, le compte est suspendu.",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Incidents et données personnelles",
+    "page": 2,
+    "text": "Tout incident (e-mail suspect, perte de données, accès inhabituel) est signalé à Nadia Lefèvre sans attendre. Les données personnelles des clients se limitent à celles nécessaires à la commande et à la facturation. Une violation de données personnelles nécessite un avis juridique avant toute notification : la décision est validée par un expert humain.",
+    "category": "operations",
+    "kind": "rule"
+   }
+  ]
+ },
+ {
+  "file": "politique-notes-de-frais.pdf",
+  "title": "Politique de notes de frais",
+  "type": "pdf",
+  "location": "public",
+  "visibility": "company",
+  "author": "nadia",
+  "department": null,
+  "pages": 2,
+  "sections": [
+   {
+    "heading": "Principes",
+    "page": 1,
+    "text": "- Seules les dépenses engagées pour l'activité de l'atelier sont remboursées.\n- Chaque dépense a un justificatif détaillé (facture ou ticket), remis au plus tard 30 jours après la dépense.\n- Aucune dépense personnelle ne passe par l'entreprise.",
+    "category": "finance",
+    "kind": "rule"
+   },
+   {
+    "heading": "Plafonds et règles",
+    "page": 1,
+    "text": "Dépense | Règle\nRepas en déplacement ou sur chantier | 20 € par personne au maximum\nCarburant | Remboursé seulement pour un déplacement professionnel, sur justificatif ; carte carburant pour la camionnette\nHôtel et transport longue distance | Accord préalable de Claire Petit\nPetit matériel et fournitures | Jusqu'à 100 € : remboursement sur justificatif ; au-delà, bon de commande\nDépense supérieure à 300 € | Accord préalable de Marc Morel\nCadeaux et invitations de clients | Accord préalable de Marc Morel",
+    "category": "finance",
+    "kind": "rule"
+   },
+   {
+    "heading": "Circuit de validation et paiement",
+    "page": 1,
+    "text": "1. Le salarié remplit la note de frais avec les justificatifs.\n2. Sophie Durand contrôle les pièces et la conformité aux plafonds.\n3. Claire Petit valide. Les factures fournisseurs de plus de 2 000 € sont validées par Claire avant paiement.\n4. Remboursement avec la paie du mois, si la note est remise au plus tard le dernier jour ouvré du mois ; la clôture comptable a lieu le 5.",
+    "category": "finance",
+    "kind": "method"
+   },
+   {
+    "heading": "Outils perdus et sinistres",
+    "page": 1,
+    "text": "Un outil perdu ou volé sur chantier est déclaré sous 48 heures à Sophie Durand, avec la facture d'achat, pour la déclaration à l'assurance. Un accident de la camionnette est déclaré le jour même à Nadia Lefèvre.",
+    "category": "finance",
+    "kind": "workaround"
+   },
+   {
+    "heading": "Exemples",
+    "page": 2,
+    "text": "Dépense | Décision\nDéjeuner de 2 personnes à 36 € sur un chantier | Remboursé : 18 € par personne, sous le plafond de 20 €\nDéjeuner de 2 personnes à 50 € sur un chantier | Remboursé à hauteur de 40 € ; l'excédent reste à la charge des personnes\nPlein d'essence de la voiture personnelle pour un rendez-vous client | Remboursé : déplacement professionnel, avec ticket\nPlein d'essence pour un week-end | Refusé : dépense personnelle\nVisseuse achetée 180 € pour un chantier | Remboursée sur justificatif, au-dessus de 100 € : bon de commande préalable demandé\nDépense de 450 € sans accord | Refusée sans accord préalable de Marc Morel",
+    "category": "finance",
+    "kind": "rule"
+   },
+   {
+    "heading": "Avances, cartes et contrôle",
+    "page": 2,
+    "text": "- Une avance pour un déplacement est demandée à Claire Petit au moins 5 jours avant le départ.\n- La carte carburant de la camionnette est conservée dans la boîte à gants ; les tickets sont remis à Sophie Durand.\n- Chaque trimestre, Claire Petit contrôle un échantillon de notes de frais.\nToute dépense non conforme est signalée au salarié, qui peut la justifier dans les 15 jours.",
+    "category": "finance",
+    "kind": "rule"
+   }
+  ]
+ },
+ {
+  "file": "contrat-fournisseur-vasseur.pdf",
+  "title": "Contrat fournisseur Scierie Vasseur",
+  "type": "pdf",
+  "location": "private",
+  "visibility": "department",
+  "author": "claire",
+  "department": "Accounting",
+  "pages": 2,
+  "sections": [
+   {
+    "heading": "Parties",
+    "page": 1,
+    "text": "Partie | Identité\nAcheteur | Atelier Morel, 12 rue des Charpentiers, 59000 Lille, SIREN 912 345 678 (fictif), représentée par Marc Morel, Directeur\nFournisseur | Scierie Vasseur (société fictive), route de la Forêt, 59190 Hazebrouck, représentée par son gérant",
+    "category": "finance",
+    "kind": "rule"
+   },
+   {
+    "heading": "Objet et durée",
+    "page": 1,
+    "text": "Le fournisseur livre à l'acheteur du bois massif de chêne, de frêne et de noyer, scié et séché, selon les commandes passées par l'acheteur. Le contrat est conclu pour 24 mois, du 1er février 2026 au 31 janvier 2028, puis reconduit tacitement par périodes d'un an.\nChacune des parties peut résilier à l'échéance avec un préavis de 3 mois, par lettre recommandée. Une résiliation anticipée est possible en cas de manquement grave, après mise en demeure restée sans effet pendant 30 jours.",
+    "category": "finance",
+    "kind": "rule"
+   },
+   {
+    "heading": "Prix",
+    "page": 1,
+    "text": "Essence et qualité | Épaisseur | Prix HT par m³\nChêne 1er choix | 27 mm | 1 480 €\nChêne 2e choix | 27 mm | 1 190 €\nChêne 1er choix | 40 mm | 1 560 €\nNoyer 1er choix | 27 mm | 2 650 €\nFrêne 1er choix | 27 mm | 1 320 €\nLes prix sont ceux du 1er février 2026. Ils sont révisés chaque 1er janvier, avec une hausse maximale de 4 % par an sauf accord exprès de l'acheteur. Remise de volume de 3 % au-delà de 40 m³ commandés par an.",
+    "category": "finance",
+    "kind": "figure"
+   },
+   {
+    "heading": "Commandes et livraison",
+    "page": 1,
+    "text": "- Délai de livraison du chêne massif : 10 jours ouvrés, 15 jours ouvrés en août.\n- Commande passée avant le jeudi à 12 h pour un débit prévu la semaine suivante.\n- Livraison franco à l'atelier de Lille pour toute commande supérieure à 1 500 € HT ; en dessous, 60 € de transport.\n- Bordereau de livraison indiquant essence, qualité, épaisseur, volume et numéro de lot.",
+    "category": "operations",
+    "kind": "figure"
+   },
+   {
+    "heading": "Qualité et réclamations",
+    "page": 2,
+    "text": "L'acheteur contrôle la livraison à réception. Toute non-conformité (humidité au-dessus de 12 %, gauchissement, qualité inférieure) est signalée sous 48 heures avec photos. Le fournisseur remplace ou crédite la marchandise non conforme sous 10 jours ouvrés.",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Paiement",
+    "page": 2,
+    "text": "Les factures sont payables à 45 jours à compter de la date de facture, par virement. Elles sont contrôlées par Sophie Durand avec la commande et le bordereau, puis validées par Claire Petit lorsqu'elles dépassent 2 000 € HT. En cas de retard, les pénalités sont égales à 3 fois le taux de l'intérêt légal et l'indemnité forfaitaire de recouvrement est de 40 €.",
+    "category": "finance",
+    "kind": "rule"
+   },
+   {
+    "heading": "Signatures",
+    "page": 2,
+    "text": "Document de démonstration. Un contrat réel doit être relu par un juriste avant signature.\nSignataires : Pour Atelier Morel (Marc Morel, Directeur) ; Pour la Scierie Vasseur (Le gérant)",
+    "category": "finance",
+    "kind": "rule"
+   }
+  ]
+ },
+ {
+  "file": "accord-cadre-hotel-des-flandres.pdf",
+  "title": "Accord-cadre Hôtel des Flandres",
+  "type": "pdf",
+  "location": "private",
+  "visibility": "department",
+  "author": "marc",
+  "department": "Management",
+  "pages": 2,
+  "sections": [
+   {
+    "heading": "Parties et objet",
+    "page": 1,
+    "text": "L'Hôtel des Flandres (client fictif, Lille) confie à Atelier Morel la fabrication et la pose de mobilier sur mesure pour ses chambres, son bar et son restaurant, selon les commandes émises pendant la durée de l'accord. Le seul interlocuteur de l'hôtel est Marc Morel : aucun autre collaborateur ne négocie ni ne modifie les termes.",
+    "category": "sales",
+    "kind": "rule"
+   },
+   {
+    "heading": "Durée",
+    "page": 1,
+    "text": "L'accord prend effet le 1er janvier 2026 et court jusqu'au 30 juin 2027. Les conditions de renouvellement sont discutées à partir du 1er janvier 2027, à l'initiative de Marc Morel. Sans accord écrit, l'accord prend fin à son terme.",
+    "category": "sales",
+    "kind": "rule"
+   },
+   {
+    "heading": "Remise et prix",
+    "page": 1,
+    "text": "Élément | Condition\nRemise | 8 % sur toutes les commandes, appliquée au tarif de la date du devis\nPrix gelés | Les prix de l'accord ne suivent pas la révision tarifaire de janvier 2027 avant le renouvellement\nTaux horaire | Jamais inférieur à 54 € HT, même avec la remise\nTVA | Applicable au jour de la facture : 10 % en rénovation avec attestation du client si le bâtiment est un logement de plus de 2 ans, 20 % pour un établissement professionnel",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Paiement",
+    "page": 1,
+    "text": "- Paiement à 45 jours à compter de la date d'émission de la facture, par virement.\n- Acompte de 30 % pour toute commande de plus de 15 000 € HT.\n- Retard : pénalités égales à 3 fois le taux de l'intérêt légal et indemnité forfaitaire de recouvrement de 40 €, selon les CGV 2026 v3.\n- Plafond d'encours accordé à l'hôtel : 40 000 € HT.",
+    "category": "finance",
+    "kind": "rule"
+   },
+   {
+    "heading": "Programme 2026 et délais",
+    "page": 1,
+    "text": "Projet | Période | Montant estimé HT\n12 chambres : têtes de lit et dressings | Février à avril 2026 | 42 000 €\nBar : comptoir et étagères | Juin 2026 | 16 500 €\nRestaurant : 14 tables Vauban et banquettes | Septembre 2026 | 31 000 €\nLes chantiers se font de préférence hors haute saison. Une commande de plus de 40 000 € HT est signée par Marc Morel. Délai type : 6 semaines pour la gamme standard, 8 à 12 semaines sur mesure.",
+    "category": "operations",
+    "kind": "rule"
+   },
+   {
+    "heading": "Garantie et signatures",
+    "page": 2,
+    "text": "Les garanties standard s'appliquent : 10 ans sur la structure du mobilier en bois massif, 2 ans sur la quincaillerie et les finitions.\nSignataires : Pour Atelier Morel (Marc Morel, Directeur) ; Pour l'Hôtel des Flandres (La direction de l'hôtel)",
+    "category": "sales",
+    "kind": "rule"
+   }
+  ]
+ },
+ {
+  "file": "compte-rendu-direction-t3-2026.pdf",
+  "title": "Compte rendu direction T3 2026",
+  "type": "pdf",
+  "location": "private",
+  "visibility": "department",
+  "author": "marc",
+  "department": "Management",
+  "pages": 2,
+  "sections": [
+   {
+    "heading": "Participants et ordre du jour",
+    "page": 1,
+    "text": "Réunion tenue le 8 octobre 2026 à Lille, de 9 h à 11 h 30. Présents : Marc Morel (Directeur), Nadia Lefèvre, Claire Petit, Julien Roux (chef d'atelier).\n1. Résultats du T3 2026\n2. Trésorerie\n3. Atelier et production\n4. Segment hôtellerie-restauration\n5. Recrutement et organisation\n6. Décisions et actions",
+    "category": "management",
+    "kind": "figure"
+   },
+   {
+    "heading": "Résultats du T3 2026",
+    "page": 1,
+    "text": "Indicateur | T3 2026 | Commentaire\nChiffre d'affaires | 248 000 € | +11 % par rapport au T3 2025 (223 400 €)\nMarge brute | 39,0 % | Marge de 96 778 € ; hausse du prix du chêne absorbée à moitié\nPart de l'hôtellerie-restauration | 24 % | Environ 59 520 € de chiffre d'affaires\nTrésorerie | 3,5 mois | Charges fixes couvertes, aucun découvert utilisé\nLe détail par gamme et par mois figure dans le classeur « Ventes et marges 2026 ». Les cuisines restent la première gamme (environ 48 % du chiffre d'affaires du trimestre).",
+    "category": "management",
+    "kind": "figure"
+   },
+   {
+    "heading": "Trésorerie",
+    "page": 1,
+    "text": "Claire Petit présente la prévision glissante sur 13 semaines : la trésorerie couvre 3,5 mois de charges. Le point de vigilance est le retard de paiement de quelques clients particuliers : la relance à +5, +15 et +30 jours est maintenue, la mise en demeure restant signée par Marc Morel.",
+    "category": "management",
+    "kind": "figure"
+   },
+   {
+    "heading": "Atelier et production",
+    "page": 1,
+    "text": "- Charge d'atelier élevée de septembre à décembre ; le planning est suivi chaque semaine par Nadia Lefèvre.\n- Fermeture de l'atelier en août respectée : 2 semaines, avec un délai chêne de 15 jours ouvrés chez le fournisseur.\n- Une demande de plafond d'heures supplémentaires à 8 heures par semaine est déposée dans KULSAN : en attente d'approbation, pas encore en vigueur.",
+    "category": "operations",
+    "kind": "method"
+   },
+   {
+    "heading": "Segment hôtellerie-restauration",
+    "page": 2,
+    "text": "L'accord-cadre avec l'Hôtel des Flandres (remise de 8 %, paiement à 45 jours) est maintenu jusqu'au 30 juin 2027. Une demande d'alignement des clients hôteliers sur une remise de 10 % a été examinée : retour demandé, car la remise signée reste de 8 % ; la proposition doit être justifiée avant décision.",
+    "category": "sales",
+    "kind": "figure"
+   },
+   {
+    "heading": "Recrutement et organisation",
+    "page": 2,
+    "text": "- Un ébéniste est recruté en mars 2027 et un apprenti en septembre 2027 : 2 personnes au maximum.\n- Le livret du salarié et la checklist d'intégration sont utilisés pour toute arrivée.\n- Une réunion de 15 minutes chaque lundi à 8 h est testée pour éviter les doubles réservations de la camionnette.",
+    "category": "hr",
+    "kind": "rule"
+   },
+   {
+    "heading": "Décisions et actions",
+    "page": 2,
+    "text": "Décision ou action | Responsable | Échéance\nHausse de 4 % des tarifs standard au 1er janvier 2027, tarifs hôteliers inchangés jusqu'au renouvellement | Marc Morel | Décision prise\nOffre d'emploi ébéniste (embauche mars 2027) | Nadia Lefèvre | 15 décembre 2026\nPrévision de trésorerie à 13 semaines : mise à jour chaque vendredi | Claire Petit | Hebdomadaire\nRéponse sur la remise hôtelière : justification à fournir | Claire Petit | 30 octobre 2026\nPréparation de la facturation électronique (PME : 1er septembre 2027) | Nadia Lefèvre | 30 juin 2027\nSignataires : Directeur (Marc Morel) ; Rédaction (Nadia Lefèvre)",
+    "category": "management",
+    "kind": "rule"
+   }
+  ]
+ },
+ {
+  "file": "tarifs-et-couts-2026.xlsx",
+  "title": "Tarifs et coûts 2026",
+  "type": "xlsx",
+  "location": "private",
+  "visibility": "department",
+  "author": "claire",
+  "department": "Accounting",
+  "pages": 3,
+  "sheets": [
+   {
+    "name": "Articles",
+    "text": "Marge cible par article : 37 % à 46 %. Formules : marge = prix - coût ; marge % = marge / prix.\n\nRéf. | Désignation | Gamme | Unité | Coût direct | Prix HT | Marge | Marge %\nK-FLA | Cuisine Flandre, chêne massif, 3 m linéaires (hors électroménager) | Cuisines | cuisine | 6 076 € | 9 800 € | 3 724 € | 38,0 %\nK-BEF | Cuisine Beffroi, noyer massif, 3 m linéaires | Cuisines | cuisine | 7 812 € | 12 600 € | 4 788 € | 38,0 %\nK-WEP | Cuisine Weppes, façades laquées, 3 m linéaires | Cuisines | cuisine | 4 662 € | 7 400 € | 2 738 € | 37,0 %\nK-ILT | Îlot central chêne, 2,40 m | Cuisines | îlot | 2 418 € | 3 900 € | 1 482 € | 38,0 %\nK-PTR | Plan de travail chêne, huile dure | Cuisines | mètre linéaire | 252 € | 420 € | 168 € | 40,0 %\nD-LYS | Dressing Lys, portes coulissantes, 2 m | Dressings | dressing | 2 124 € | 3 600 € | 1 476 € | 41,0 %\nD-OPA | Dressing Opale sur mesure (sous pente) | Dressings | mètre linéaire | 679 € | 1 150 € | 471 € | 41,0 %\nD-AME | Aménagement intérieur (tiroirs, penderie) | Dressings | module | 162 € | 280 € | 118 € | 42,1 %\nT-VAU | Table Vauban, chêne massif, 200 x 95 cm | Tables | table | 1 018 € | 1 850 € | 832 € | 45,0 %\nT-CIT | Table Citadelle, ronde, noyer, Ø 120 cm | Tables | table | 798 € | 1 450 € | 652 € | 45,0 %\nT-MAR | Table basse Marquette, chêne, 110 x 60 cm | Tables | table | 281 € | 520 € | 239 € | 46,0 %\nT-ALL | Allonge supplémentaire 50 cm (Vauban) | Tables | allonge | 134 € | 240 € | 106 € | 44,2 %",
+    "category": "finance",
+    "kind": "figure"
+   },
+   {
+    "name": "TauxHoraires",
+    "text": "Tarif horaire minimal facturable : 54 € HT (règle approuvée). Déplacement du poseur : 0,60 € par km, gratuit dans un rayon de 15 km de Lille.\n\nRéf. | Prestation | Tarif HT / h | Coût direct / h | Marge / h | Marge % | Au-dessus du minimum\nH-EBE | Heure ébéniste (atelier) | 62 € | 46 € | 16 € | 25,8 % | Oui\nH-FIN | Heure finition (atelier) | 54 € | 42 € | 12 € | 22,2 % | Oui\nH-POS | Heure pose chez le client | 70 € | 52 € | 18 € | 25,7 % | Oui\nMIN | Tarif horaire minimal | 54 € |  |  |  | ",
+    "category": "finance",
+    "kind": "figure"
+   },
+   {
+    "name": "MargesGamme",
+    "text": "Les marges réelles 2025 sont : cuisines 38 %, dressings 41 %, tables 45 %, petites réparations 28 %.\n\nGamme | Nb d'articles | Prix moyen HT | Marge moyenne tarif | Marge réelle 2025 | Écart (points)\nCuisines | 5 | 6 824 € | 38,2 % | 38,0 % | 0,2\nDressings | 3 | 1 677 € | 41,4 % | 41,0 % | 0,4\nTables | 4 | 1 015 € | 45,0 % | 45,0 % | 0,0",
+    "category": "finance",
+    "kind": "figure"
+   }
+  ]
+ },
+ {
+  "file": "clients-factures-impayees.xlsx",
+  "title": "Clients et factures impayées",
+  "type": "xlsx",
+  "location": "private",
+  "visibility": "department",
+  "author": "sophie",
+  "department": "Accounting",
+  "pages": 3,
+  "sheets": [
+   {
+    "name": "Clients",
+    "text": "Situation au 30/11/2026. Plafonds : hôtels 40 000 €, clients réguliers 20 000 €, nouveaux clients 5 000 €. Les clients fictifs ne désignent aucune personne réelle.\n\nClient | Type | Conditions de paiement | Plafond d'encours | Encours TTC | Plafond dépassé\nHôtel des Flandres | Hôtel | 45 jours | 40 000 € | 37 200,00 € | Non\nHôtel Le Relais des Weppes | Hôtel | 30 jours fin de mois | 40 000 € | 18 000,00 € | Non\nMaison d'hôtes Les Glycines | Hôtel | 30 jours fin de mois | 40 000 € | 14 400,00 € | Non\nBrasserie du Beffroi | Restaurant | 30 jours fin de mois | 20 000 € | 9 240,00 € | Non\nRestaurant Le Vieux Chêne | Restaurant | 30 jours fin de mois | 20 000 € | 12 600,00 € | Non\nCabinet Delcourt Architectes | Professionnel | 30 jours fin de mois | 20 000 € | 5 880,00 € | Non\nAgence Nord Habitat | Professionnel | 30 jours fin de mois | 20 000 € | 2 880,00 € | Non\nPâtisserie Delmotte | Professionnel | 30 jours fin de mois | 20 000 € | 7 500,00 € | Non\nM. Caron | Particulier | 30 jours fin de mois | 20 000 € | 2 160,00 € | Non\nM. et Mme Lambert | Particulier | 30 jours fin de mois | 5 000 € | 8 700,00 € | Oui\nMme Hennebert | Particulier | 30 jours fin de mois | 5 000 € | 4 500,00 € | Non\nFamille Delattre | Particulier | 30 jours fin de mois | 5 000 € | 6 300,00 € | Oui\nM. Bouchez | Particulier | 30 jours fin de mois | 5 000 € | 3 240,00 € | Non\nMme Vandenberghe | Particulier | 30 jours fin de mois | 5 000 € | 5 100,00 € | Oui",
+    "category": "finance",
+    "kind": "figure"
+   },
+   {
+    "name": "Impayes",
+    "text": "14 factures impayées pour 137 700 € TTC. Relances : jour +5 e-mail, jour +15 appel de la comptabilité, jour +30 mise en demeure signée par Marc.\n\nN° facture | Client | Date | Échéance | Montant TTC | Jours de retard | Palier de relance\n2026-097 | Brasserie du Beffroi | 28/08/2026 | 30/09/2026 | 9 240,00 € | 61 | Mise en demeure (Marc)\n2026-104 | Cabinet Delcourt Architectes | 10/09/2026 | 31/10/2026 | 5 880,00 € | 30 | Mise en demeure (Marc)\n2026-109 | M. Caron | 25/09/2026 | 31/10/2026 | 2 160,00 € | 30 | Mise en demeure (Marc)\n2026-118 | Hôtel des Flandres | 18/09/2026 | 02/11/2026 | 37 200,00 € | 28 | Appel de la comptabilité\n2026-121 | Mme Hennebert | 03/10/2026 | 30/11/2026 | 4 500,00 € | 0 | Aucune\n2026-125 | Restaurant Le Vieux Chêne | 06/10/2026 | 30/11/2026 | 12 600,00 € | 0 | Aucune\n2026-127 | Famille Delattre | 08/10/2026 | 30/11/2026 | 6 300,00 € | 0 | Aucune\n2026-130 | Hôtel Le Relais des Weppes | 12/10/2026 | 30/11/2026 | 18 000,00 € | 0 | Aucune\n2026-133 | M. Bouchez | 15/10/2026 | 30/11/2026 | 3 240,00 € | 0 | Aucune\n2026-136 | Pâtisserie Delmotte | 20/10/2026 | 30/11/2026 | 7 500,00 € | 0 | Aucune\n2026-138 | Mme Vandenberghe | 27/10/2026 | 30/11/2026 | 5 100,00 € | 0 | Aucune\n2026-141 | M. et Mme Lambert | 05/11/2026 | 31/12/2026 | 8 700,00 € | 0 | Aucune\n2026-143 | Maison d'hôtes Les Glycines | 12/11/2026 | 31/12/2026 | 14 400,00 € | 0 | Aucune\n2026-145 | Agence Nord Habitat | 18/11/2026 | 31/12/2026 | 2 880,00 € | 0 | Aucune\nTotal |  |  |  | 137 700,00 € |  | ",
+    "category": "finance",
+    "kind": "figure"
+   },
+   {
+    "name": "Relances",
+    "text": "Pénalités de retard : 3 fois le taux de l'intérêt légal ; indemnité forfaitaire de recouvrement : 40 € par facture (CGV 2026 v3).\n\nPalier | Nb de factures | Montant TTC\nMise en demeure (Marc) | 3 | 17 280,00 €\nAppel de la comptabilité | 1 | 37 200,00 €\nE-mail de relance | 0 | 0,00 €\nAucune | 10 | 83 220,00 €",
+    "category": "finance",
+    "kind": "figure"
+   }
+  ]
+ },
+ {
+  "file": "ventes-marges-2026.xlsx",
+  "title": "Ventes et marges 2026",
+  "type": "xlsx",
+  "location": "private",
+  "visibility": "department",
+  "author": "marc",
+  "department": "Management",
+  "pages": 4,
+  "sheets": [
+   {
+    "name": "Mensuel",
+    "text": "Chiffre d'affaires 2026 : 977 700 € (décembre prévu). Marge brute 2026 : 39,1 %.\n\nMois | Cuisines | Dressings | Tables | Réparations | CA total | Coût direct | Marge | Marge %\nJanvier | 31 000 € | 19 000 € | 9 500 € | 4 000 € | 63 500 € | 38 805 € | 24 695 € | 38,9 %\nFévrier | 33 000 € | 20 000 € | 10 000 € | 4 200 € | 67 200 € | 41 070 € | 26 130 € | 38,9 %\nMars | 38 000 € | 24 000 € | 12 000 € | 4 500 € | 78 500 € | 47 892 € | 30 608 € | 39,0 %\nAvril | 40 000 € | 25 000 € | 13 000 € | 4 600 € | 82 600 € | 50 361 € | 32 239 € | 39,0 %\nMai | 39 000 € | 24 000 € | 13 500 € | 4 400 € | 80 900 € | 49 274 € | 31 626 € | 39,1 %\nJuin | 42 000 € | 26 000 € | 14 000 € | 4 800 € | 86 800 € | 52 902 € | 33 898 € | 39,1 %\nJuillet | 40 000 € | 25 000 € | 14 000 € | 5 000 € | 84 000 € | 51 206 € | 32 794 € | 39,0 %\nAoût | 30 000 € | 19 000 € | 10 000 € | 4 000 € | 63 000 € | 38 458 € | 24 542 € | 39,0 %\nSeptembre | 48 000 € | 30 000 € | 17 000 € | 6 000 € | 101 000 € | 61 558 € | 39 442 € | 39,1 %\nOctobre | 45 000 € | 28 000 € | 16 000 € | 5 000 € | 94 000 € | 57 216 € | 36 784 € | 39,1 %\nNovembre | 44 000 € | 27 000 € | 18 000 € | 5 200 € | 94 200 € | 57 252 € | 36 948 € | 39,2 %\nDécembre (prév.) | 36 000 € | 22 000 € | 20 000 € | 4 000 € | 82 000 € | 49 524 € | 32 476 € | 39,6 %\nTotal 2026 | 466 000 € | 289 000 € | 167 000 € | 55 700 € | 977 700 € | 595 518 € | 382 182 € | 39,1 %",
+    "category": "management",
+    "kind": "figure"
+   },
+   {
+    "name": "ParGamme",
+    "text": "Marges réelles 2025 : cuisines 38 %, dressings 41 %, tables 45 %, petites réparations 28 %. Léger recul en 2026 lié au prix du chêne.\n\nGamme | CA 2026 | Coût direct | Marge | Marge % 2026 | Marge % 2025 | Écart (points)\nCuisines | 466 000 € | 290 784 € | 175 216 € | 37,6 % | 38,0 % | -0,4\nDressings | 289 000 € | 171 666 € | 117 334 € | 40,6 % | 41,0 % | -0,4\nTables | 167 000 € | 92 518 € | 74 482 € | 44,6 % | 45,0 % | -0,4\nRéparations | 55 700 € | 40 550 € | 15 150 € | 27,2 % | 28,0 % | -0,8",
+    "category": "management",
+    "kind": "figure"
+   },
+   {
+    "name": "SyntheseT3",
+    "text": "Chiffre d'affaires T3 2026 : 248 000 €, soit +11 % par rapport au T3 2025 (223 400 €). Marge brute : 39,0 %, soit 39 %. Part de l'hôtellerie-restauration : 24 %.\n\nGamme | CA T3 | Coût direct | Marge | Marge %\nCuisines | 118 000 € | 73 632 € | 44 368 € | 37,6 %\nDressings | 74 000 € | 43 956 € | 30 044 € | 40,6 %\nTables | 41 000 € | 22 714 € | 18 286 € | 44,6 %\nRéparations | 15 000 € | 10 920 € | 4 080 € | 27,2 %\nTotal T3 2026 | 248 000 € | 151 222 € | 96 778 € | 39,0 %",
+    "category": "management",
+    "kind": "figure"
+   },
+   {
+    "name": "Segments",
+    "text": "Hôtellerie-restauration au T3 2026 : 59 520 € sur 248 000 €, soit 24,0 %.\n\nMois | CA total | Part hôtellerie-restauration | CA hôtellerie-restauration | Autres clients\nJanvier | 63 500 € | 19 % | 12 060 € | 51 440 €\nFévrier | 67 200 € | 20 % | 13 440 € | 53 760 €\nMars | 78 500 € | 21 % | 16 480 € | 62 020 €\nAvril | 82 600 € | 22 % | 18 170 € | 64 430 €\nMai | 80 900 € | 20 % | 16 180 € | 64 720 €\nJuin | 86 800 € | 21 % | 18 230 € | 68 570 €\nJuillet | 84 000 € | 24 % | 20 160 € | 63 840 €\nAoût | 63 000 € | 24 % | 15 120 € | 47 880 €\nSeptembre | 101 000 € | 24 % | 24 240 € | 76 760 €\nOctobre | 94 000 € | 23 % | 21 620 € | 72 380 €\nNovembre | 94 200 € | 23 % | 21 670 € | 72 530 €\nDécembre | 82 000 € | 25 % | 20 500 € | 61 500 €",
+    "category": "management",
+    "kind": "figure"
+   }
+  ]
+ },
+ {
+  "file": "comparatif-prix-fournisseurs.xlsx",
+  "title": "Comparatif prix fournisseurs",
+  "type": "xlsx",
+  "location": "private",
+  "visibility": "department",
+  "author": "sophie",
+  "department": "Accounting",
+  "pages": 3,
+  "sheets": [
+   {
+    "name": "Bois",
+    "text": "Scierie Vasseur est la moins chère sur le chêne 1er choix 27 mm et 40 mm, le noyer reste moins cher chez elle que chez les 2 autres. Comptoir du Bois est le plus rapide (5 jours), Vasseur le plus favorable pour le franco.\n\nEssence et qualité | Épaisseur | Scierie Vasseur | Bois du Nord | Comptoir du Bois | Prix minimal | Écart Vasseur / minimum | Moins cher\nChêne 1er choix | 27 mm | 1 480 € | 1 520 € | 1 590 € | 1 480 € | 0,0 % | Scierie Vasseur\nChêne 2e choix | 27 mm | 1 190 € | 1 160 € | 1 250 € | 1 160 € | 2,6 % | Bois du Nord\nChêne 1er choix | 40 mm | 1 560 € | 1 610 € | 1 640 € | 1 560 € | 0,0 % | Scierie Vasseur\nNoyer 1er choix | 27 mm | 2 650 € | 2 780 € | 2 700 € | 2 650 € | 0,0 % | Scierie Vasseur\nFrêne 1er choix | 27 mm | 1 320 € | 1 290 € | 1 410 € | 1 290 € | 2,3 % | Bois du Nord",
+    "category": "finance",
+    "kind": "figure"
+   },
+   {
+    "name": "Fournitures",
+    "text": "Prix à comparer avant chaque commande de plus de 2 000 € HT (validation de Claire Petit).\n\nArticle | Unité | Bois du Nord | Quincaillerie Delporte | Comptoir du Bois | Prix minimal | Moins cher\nPanneau multiplis bouleau 18 mm | panneau | 68,00 € |  | 74,00 € | 68,00 € | Bois du Nord\nCharnière à fermeture amortie (lot de 10) | lot |  | 29,00 € | 33,00 € | 29,00 € | Quincaillerie Delporte\nCoulisse de tiroir 50 cm | paire |  | 11,50 € | 12,90 € | 11,50 € | Quincaillerie Delporte\nVernis aqueux mat, bidon de 5 L | bidon | 74,00 € | 79,00 € | 81,00 € | 74,00 € | Bois du Nord\nHuile dure pour plans de travail, 2,5 L | bidon | 62,00 € |  | 58,00 € | 58,00 € | Comptoir du Bois",
+    "category": "finance",
+    "kind": "figure"
+   },
+   {
+    "name": "Delais",
+    "text": "Le chêne massif est livré par la Scierie Vasseur en 10 jours ouvrés, 15 en août. Commande avant le jeudi 12 h pour un débit la semaine suivante.\n\nFournisseur | Délai standard | Délai en août | Franco de port | Paiement\nScierie Vasseur | 10 jours ouvrés | 15 jours ouvrés | Franco dès 1 500 € HT | 45 jours\nBois du Nord | 7 jours ouvrés | 12 jours ouvrés | Franco dès 2 000 € HT | 30 jours\nComptoir du Bois | 5 jours ouvrés | 10 jours ouvrés | Pas de franco | À la commande",
+    "category": "finance",
+    "kind": "figure"
+   }
+  ]
+ },
+ {
+  "file": "suivi-conges-absences-2026.xlsx",
+  "title": "Suivi des congés et absences 2026",
+  "type": "xlsx",
+  "location": "private",
+  "visibility": "department",
+  "author": "nadia",
+  "department": "Management",
+  "pages": 3,
+  "sheets": [
+   {
+    "name": "Soldes",
+    "text": "Acquisition légale : 2,5 jours ouvrables par mois, soit 30 jours ouvrables par an. Le stagiaire n'est pas inclus. Personnel fictif.\n\nSalarié | Fonction | Acquis | Pris au 30/11 | Planifiés après le 30/11 | Solde\nMarc Morel | Directeur | 30 | 30 | 0 | 0\nNadia Lefèvre | Exploitation et informatique | 30 | 24 | 0 | 6\nClaire Petit | Comptabilité | 30 | 24 | 0 | 6\nSophie Durand | Comptabilité | 30 | 24 | 0 | 6\nJulien Roux | Atelier | 30 | 18 | 4 | 8\nAmine Bensaïd | Atelier | 30 | 24 | 0 | 6\nCamille Dubois | Atelier | 30 | 24 | 0 | 6\nThomas Garnier | Pose | 30 | 18 | 0 | 12\nLucas Vidal | Atelier (apprenti) | 30 | 18 | 0 | 12",
+    "category": "hr",
+    "kind": "figure"
+   },
+   {
+    "name": "Planning",
+    "text": "Règles internes : demande au moins 3 semaines à l'avance, pas plus de 2 personnes de l'atelier absentes en même temps (hors fermeture annuelle d'août : 12 jours ouvrables, du 10 au 22 août 2026).\n\nSalarié | Début | Fin | Jours ouvrables | Motif | Demandé le | Préavis (jours) | Préavis de 21 jours respecté\nMarc Morel | 13/04/2026 | 25/04/2026 | 12 | Congés | 09/03/2026 | 35 | Oui\nJulien Roux | 04/05/2026 | 09/05/2026 | 6 | Congés | 30/03/2026 | 35 | Oui\nNadia Lefèvre | 18/05/2026 | 30/05/2026 | 12 | Congés | 20/04/2026 | 28 | Oui\nThomas Garnier | 15/06/2026 | 20/06/2026 | 6 | Congés | 11/05/2026 | 35 | Oui\nSophie Durand | 22/06/2026 | 04/07/2026 | 12 | Congés | 25/05/2026 | 28 | Oui\nAmine Bensaïd | 06/07/2026 | 18/07/2026 | 12 | Congés | 01/06/2026 | 35 | Oui\nCamille Dubois | 13/07/2026 | 25/07/2026 | 12 | Congés | 08/06/2026 | 35 | Oui\nAmine Bensaïd | 10/08/2026 | 22/08/2026 | 12 | Fermeture annuelle | 16/03/2026 | 147 | Oui\nCamille Dubois | 10/08/2026 | 22/08/2026 | 12 | Fermeture annuelle | 16/03/2026 | 147 | Oui\nClaire Petit | 10/08/2026 | 22/08/2026 | 12 | Fermeture annuelle | 16/03/2026 | 147 | Oui\nJulien Roux | 10/08/2026 | 22/08/2026 | 12 | Fermeture annuelle | 16/03/2026 | 147 | Oui\nLucas Vidal | 10/08/2026 | 22/08/2026 | 12 | Fermeture annuelle | 16/03/2026 | 147 | Oui\nMarc Morel | 10/08/2026 | 22/08/2026 | 12 | Fermeture annuelle | 16/03/2026 | 147 | Oui\nNadia Lefèvre | 10/08/2026 | 22/08/2026 | 12 | Fermeture annuelle | 16/03/2026 | 147 | Oui\nSophie Durand | 10/08/2026 | 22/08/2026 | 12 | Fermeture annuelle | 16/03/2026 | 147 | Oui\nThomas Garnier | 10/08/2026 | 22/08/2026 | 12 | Fermeture annuelle | 16/03/2026 | 147 | Oui\nClaire Petit | 14/09/2026 | 26/09/2026 | 12 | Congés | 17/08/2026 | 28 | Oui\nMarc Morel | 19/10/2026 | 24/10/2026 | 6 | Congés | 14/09/2026 | 35 | Oui\nLucas Vidal | 26/10/2026 | 31/10/2026 | 6 | Congés | 28/09/2026 | 28 | Oui\nJulien Roux | 28/12/2026 | 31/12/2026 | 4 | Congés | 30/11/2026 | 28 | Oui",
+    "category": "hr",
+    "kind": "figure"
+   },
+   {
+    "name": "Regles",
+    "text": "Source des règles légales : service-public.gouv.fr, page F2258 (consultée le 30/04/2026).\n\nRègle | Valeur\nAcquisition par mois travaillé | 2,5 jours ouvrables\nTotal annuel | 30 jours ouvrables (5 semaines)\nCongés consécutifs maximum | 24 jours ouvrables\nCongé principal | Du 1er mai au 31 octobre\nPréavis de demande (interne) | 3 semaines, dans le calendrier partagé\nAbsents simultanés à l'atelier (interne) | 2 personnes au maximum\nFermeture annuelle (interne) | 2 semaines en août",
+    "category": "hr",
+    "kind": "figure"
+   }
+  ]
+ },
+ {
+  "file": "planning-production-atelier.xlsx",
+  "title": "Planning de production atelier",
+  "type": "xlsx",
+  "location": "private",
+  "visibility": "department",
+  "author": "nadia",
+  "department": "Management",
+  "pages": 3,
+  "sheets": [
+   {
+    "name": "Commandes",
+    "text": "8 commandes. Remise de 8 % pour l'Hôtel des Flandres (accord-cadre). Acompte de 30 % pour les nouveaux clients.\n\nN° commande | Client | Produit | Gamme | Prix tarif HT | Remise | Net HT | Acompte reçu | Heures ébéniste | Heures finition | Heures pose | Début | Livraison | Statut\nC-2026-147 | M. et Mme Lambert | Cuisine Flandre + îlot central | Cuisines | 13 700 € | 0 % | 13 700 € | 4 110 € | 90 | 24 | 22 | 2026-S50 | 2027-S02 | En fabrication\nC-2026-148 | Restaurant Le Vieux Chêne | 10 tables Vauban | Tables | 18 500 € | 0 % | 18 500 € | 5 550 € | 100 | 30 | 6 | 2026-S51 | 2027-S01 | En fabrication\nC-2026-149 | Maison d'hôtes Les Glycines | 6 tables Citadelle et 2 tables Vauban | Tables | 12 400 € | 0 % | 12 400 € | 3 720 € | 70 | 24 | 4 | 2026-S53 | 2027-S03 | Matière commandée\nC-2026-150 | Mme Hennebert | 2 dressings Lys | Dressings | 7 200 € | 0 % | 7 200 € | 2 160 € | 40 | 12 | 10 | 2026-S50 | 2026-S53 | En fabrication\nC-2026-151 | Famille Delattre | Dressing Opale sous pente, 4,5 m | Dressings | 5 175 € | 0 % | 5 175 € | 1 553 € | 46 | 14 | 12 | 2026-S52 | 2027-S02 | Matière commandée\nC-2026-152 | Brasserie du Beffroi | Cuisine Weppes + plan de travail 4 m | Cuisines | 9 080 € | 0 % | 9 080 € | 0 € | 80 | 26 | 18 | 2027-S01 | 2027-S05 | À planifier\nC-2026-153 | Hôtel des Flandres | 8 chambres : dressings Opale, 12 m | Dressings | 13 800 € | 8 % | 12 696 € | 0 € | 96 | 30 | 30 | 2027-S02 | 2027-S07 | À planifier\nC-2026-154 | Cabinet Delcourt Architectes | Tables Citadelle et Vauban | Tables | 3 300 € | 0 % | 3 300 € | 990 € | 18 | 6 | 0 | 2027-S03 | 2027-S05 | À planifier",
+    "category": "operations",
+    "kind": "figure"
+   },
+   {
+    "name": "ChargeAtelier",
+    "text": "Capacité normale : 128 heures par semaine. Au-dessus de 100 % : heures supplémentaires sur accord de Marc ; le plafond de 8 heures par personne et par semaine est à l'étude et n'est pas encore en vigueur.\n\nSemaine | Lundi | Capacité | Autres commandes en cours | Commandes listées | Charge totale | Taux de charge | Alerte\n2026-S50 | 07/12/2026 | 128 | 40 | 32 | 72 | 56 % | OK\n2026-S51 | 14/12/2026 | 128 | 36 | 64 | 100 | 78 % | OK\n2026-S52 | 21/12/2026 | 128 | 30 | 80 | 110 | 86 % | OK\n2026-S53 | 28/12/2026 | 100 | 20 | 103 | 123 | 123 % | Surcharge\n2027-S01 | 04/01/2027 | 128 | 14 | 111 | 125 | 98 % | Tendu\n2027-S02 | 11/01/2027 | 128 | 18 | 100 | 118 | 92 % | Tendu\n2027-S03 | 18/01/2027 | 128 | 36 | 74 | 110 | 86 % | OK\n2027-S04 | 25/01/2027 | 128 | 40 | 50 | 90 | 70 % | OK\n2027-S05 | 01/02/2027 | 128 | 38 | 50 | 88 | 69 % | OK\n2027-S06 | 08/02/2027 | 128 | 34 | 21 | 55 | 43 % | OK\n2027-S07 | 15/02/2027 | 128 | 32 | 21 | 53 | 41 % | OK\n2027-S08 | 22/02/2027 | 128 | 30 | 0 | 30 | 23 % | OK",
+    "category": "operations",
+    "kind": "figure"
+   },
+   {
+    "name": "Livraisons",
+    "text": "La camionnette se réserve dans le calendrier partagé : les poses ont priorité sur les ramassages fournisseurs. La date de pose est confirmée au client 48 heures à l'avance.\n\nN° commande | Client | Semaine de pose | Poseur | Camionnette | Confirmation client 48 h\nC-2026-150 | Mme Hennebert | 2026-S53 | Thomas Garnier | Réservée | À faire\nC-2026-147 | M. et Mme Lambert | 2027-S02 | Thomas Garnier | Réservée | À faire\nC-2026-148 | Restaurant Le Vieux Chêne | 2027-S01 | Thomas Garnier | Réservée | À faire\nC-2026-151 | Famille Delattre | 2027-S02 | Thomas Garnier | À réserver | À faire\nC-2026-149 | Maison d'hôtes Les Glycines | 2027-S03 | Thomas Garnier | À réserver | À faire",
+    "category": "operations",
+    "kind": "figure"
+   }
+  ]
+ }
+]
