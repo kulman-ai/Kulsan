@@ -19,6 +19,10 @@ export interface KnownItem {
   team: string | null
   sourceRef: string | null
   validatedAt: string | null
+  category?: string
+  visibility?: string
+  version?: number
+  archived?: boolean
 }
 
 export type AskPanelItem =
@@ -62,6 +66,12 @@ export interface AskResponse {
   missingData?: string[]
   actions?: string[]
   harnessVersion: string
+  /** Capabilities that took part in this answer. */
+  agents?: string[]
+  /** Saved conversation this exchange belongs to. */
+  conversationId?: string
+  /** Server only: names of the tools called, used to name the agents that took part. */
+  toolsUsed?: string[]
 }
 
 export interface AskHistoryMessage {
@@ -78,4 +88,47 @@ export interface LeaderAnswer {
   missingData: string[]
   actions: string[]
   harnessVersion: string
+}
+
+export interface ConversationSummary {
+  id: string
+  title: string
+  projectId: string | null
+  updatedAt: string
+}
+
+export interface ProjectSummary {
+  id: string
+  name: string
+  description: string | null
+}
+
+/** What an assistant message keeps besides its text, to rebuild the side panel on reload. */
+export interface StoredAnswer {
+  sources: AskSource[]
+  panel: AskPanelItem[]
+  missingData?: string[]
+  actions?: string[]
+  harnessVersion: string
+  agents?: string[]
+}
+
+export interface StoredMessage {
+  id: string
+  role: "user" | "assistant"
+  content: string
+  cards: StoredAnswer | null
+}
+
+export interface ConversationDetail {
+  conversation: ConversationSummary
+  messages: StoredMessage[]
+  /** Current state of each proposal card; a missing id means the card was deleted. */
+  proposalStatus: Record<string, "proposed" | "validated">
+}
+
+export interface ChatContextInfo {
+  userName: string
+  companyName: string
+  role: string
 }

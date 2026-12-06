@@ -43,6 +43,8 @@ export interface Message {
   cardId?: string
   /** Feed items this answer surfaced in the panel. */
   feedIds?: string[]
+  /** Capabilities that took part in this answer. */
+  agents?: string[]
   /** Calm error shown inline; never sent back as history. */
   error?: boolean
 }

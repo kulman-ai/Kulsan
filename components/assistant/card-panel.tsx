@@ -2,12 +2,14 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
-import { AlertTriangle, ArrowUpRight, BookOpen, Calculator, Check, ChevronDown, Database, Flag, Info, LifeBuoy, MessageSquareText, Pencil, Scale, Sparkles, Undo2, Users, X } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, BookOpen, Bot, Calculator, Check, ChevronDown, CircleUser, Database, Flag, Info, LifeBuoy, ListChecks, MessageSquareText, Pencil, Scale, Sparkles, Undo2, Users, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 import { ACTIVE_RULE, COLLEAGUES } from "./mock-brain"
-import type { RuleSnapshot } from "@/lib/kulsan/types"
-import type { CardField, CompanyCard, DraftCard, FeedItem } from "./types"
+import type { ChatContextInfo, RuleSnapshot } from "@/lib/kulsan/types"
+import { AGENTS } from "@/lib/kulsan/agents"
+import type { CardField, CompanyCard, DraftCard, FeedItem, Message } from "./types"
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" })
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" })
@@ -456,45 +458,34 @@ function FeedCard({ item, active, flash, onUpdate }: {
   )
 }
 
-const STEPS = [
-  { icon: MessageSquareText, title: "You chat with My Kulsan", text: "About a tool you built, a method, a rule, a file." },
-  { icon: Sparkles, title: "This feed follows the conversation", text: "Cards to share, colleagues' cards, active rules, quote checks and risks show up here." },
-  { icon: Users, title: "You validate what goes to your company", text: "Nothing is shared until you click Validate." },
-]
+const TABS = [
+  { id: "context", label: "Context", icon: CircleUser },
+  { id: "agents", label: "Agents", icon: Bot },
+  { id: "sources", label: "Sources", icon: BookOpen },
+  { id: "rules", label: "Rules", icon: Scale },
+  { id: "memory", label: "Memory", icon: Sparkles },
+  { id: "actions", label: "Actions", icon: ListChecks },
+] as const
+type TabId = (typeof TABS)[number]["id"]
 
-function EmptyPanel() {
-  return (
-    <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-6">
-      <ol className="relative space-y-5" aria-label="How knowledge cards work">
-        <span className="absolute bottom-4 left-[15px] top-4 w-px bg-border" aria-hidden />
-        {STEPS.map((s, i) => (
-          <li key={s.title} className="relative flex gap-3">
-            <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-primary">
-              <s.icon className="h-4 w-4" />
-            </span>
-            <div className="pt-0.5">
-              <p className="text-sm font-medium">
-                <span className="mr-1.5 font-mono text-xs text-muted-foreground">{i + 1}</span>
-                {s.title}
-              </p>
-              <p className="mt-0.5 text-sm text-muted-foreground">{s.text}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div className="flex gap-2.5 rounded-xl bg-muted/60 px-3.5 py-3 text-xs leading-5 text-muted-foreground">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <p>
-          Rules come from <Link href="/dashboard/rules" className="font-medium text-foreground underline-offset-2 hover:underline">Company rules</Link>: only approved versions count, and every answer cites the harness version it used.
-        </p>
-      </div>
-    </div>
-  )
+const FEED_TAB: Record<FeedItem["type"], TabId> = { known: "sources", odoo: "sources", contradiction: "sources", rule: "rules", quote: "rules", handover: "actions" }
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-xl bg-muted/60 px-3.5 py-3 text-sm text-muted-foreground">{children}</p>
 }
 
-export function CardPanel({ cards, feed, onUpdateFeed, activeId, flashId, leavingId, sharedId, undoTitle, onValidate, onIgnore, onEdit, onUndo, onClose }: {
+function Heading({ children }: { children: React.ReactNode }) {
+  return <h3 className="px-0.5 text-xs font-medium text-muted-foreground">{children}</h3>
+}
+
+const unique = <T,>(items: T[], key: (item: T) => string) => [...new Map(items.map((i) => [key(i), i])).values()]
+
+export function CardPanel({ cards, feed, messages, me, projectName, onUpdateFeed, activeId, flashId, leavingId, sharedId, undoTitle, onValidate, onIgnore, onEdit, onUndo, onClose }: {
   cards: DraftCard[]
   feed: FeedItem[]
+  messages: Message[]
+  me: ChatContextInfo | null
+  projectName: string | null
   onUpdateFeed: (id: string, patch: { flagged?: boolean; backup?: string }) => void
   activeId: string | null
   flashId: string | null
@@ -509,46 +500,142 @@ export function CardPanel({ cards, feed, onUpdateFeed, activeId, flashId, leavin
   onUndo: () => void
   onClose?: () => void
 }) {
+  const [tab, setTab] = useState<TabId>("context")
+  const [seenActive, setSeenActive] = useState<string | null>(null)
+  if (activeId !== seenActive) {
+    setSeenActive(activeId)
+    const target = activeId ? (cards.some((c) => c.id === activeId) ? "memory" : FEED_TAB[feed.find((f) => f.id === activeId)?.type ?? "known"]) : null
+    if (target) setTab(target)
+  }
+
   // Proposals waiting for Validate stay pinned on top; everything else is newest first.
-  const pinned = cards.filter((c) => c.status === "proposed").reverse()
-  const rest = [
-    ...cards.filter((c) => c.status !== "proposed").map((c) => ({ at: c.createdAt ?? 0, card: c, item: undefined })),
-    ...feed.map((f) => ({ at: f.createdAt, card: undefined, item: f })),
-  ].sort((a, b) => b.at - a.at)
-  const toReview = pinned.length
-  const total = cards.length + feed.length
+  const toReview = cards.filter((c) => c.status === "proposed").length
+  const orderedCards = [...cards.filter((c) => c.status === "proposed").reverse(), ...cards.filter((c) => c.status !== "proposed").sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))]
+  const feedFor = (...types: FeedItem["type"][]) => feed.filter((f) => types.includes(f.type)).sort((a, b) => b.createdAt - a.createdAt)
+  const renderFeed = (items: FeedItem[]) =>
+    items.map((item) => <FeedCard key={item.id} item={item} active={item.id === activeId} flash={item.id === flashId} onUpdate={(patch) => onUpdateFeed(item.id, patch)} />)
+
+  const assistant = messages.filter((m) => m.role === "assistant" && !m.error)
+  const agents = unique(assistant.flatMap((m) => m.agents ?? []), (a) => a).map((name) => ({ name, specialty: AGENTS.find((d) => d.name === name)?.specialty ?? null, answers: assistant.filter((m) => m.agents?.includes(name)).length }))
+  const sources = unique(assistant.flatMap((m) => m.sources ?? []), (s) => `${s.kind}:${s.title}`)
+  const actions = unique(assistant.flatMap((m) => m.diagnostic?.actions ?? []), (a) => a)
+  const counts: Partial<Record<TabId, number>> = { memory: toReview }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <h2 className="sr-only">Knowledge cards{toReview > 0 ? `, ${toReview} to review` : ""}</h2>
+      <h2 className="sr-only">Conversation panel{toReview > 0 ? `, ${toReview} card${toReview > 1 ? "s" : ""} to review` : ""}</h2>
       {onClose && (
         <div className="flex justify-end px-3 pt-2">
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={onClose} aria-label="Close knowledge cards">
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={onClose} aria-label="Close the conversation panel">
             <X className="h-4 w-4" />
           </Button>
         </div>
       )}
 
-      {undoTitle && (
-        <div role="status" className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2 text-xs animate-in fade-in slide-in-from-top-1 duration-200 motion-reduce:animate-none">
-          <span className="min-w-0 truncate text-muted-foreground">Ignored &ldquo;{undoTitle}&rdquo;. Nothing was shared.</span>
-          <button
-            type="button"
-            onClick={onUndo}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-foreground transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-primary"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-            Undo
-          </button>
-        </div>
-      )}
+      <Tabs value={tab} onValueChange={(v) => setTab(v as TabId)} className="min-h-0 flex-1 gap-0">
+        <TabsList className="mx-3 mt-3 grid h-auto w-auto grid-cols-6 gap-0.5 p-0.5">
+          {TABS.map((t) => (
+            <TabsTrigger key={t.id} value={t.id} className="relative h-auto min-w-0 cursor-pointer flex-col gap-0.5 px-0.5 py-1.5 text-[10px]" title={t.label}>
+              <t.icon className="h-4 w-4" />
+              <span className="max-w-full truncate">{t.label}</span>
+              {!!counts[t.id] && (
+                <span className="absolute right-0.5 top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-1 font-mono text-[9px] font-semibold text-primary-foreground" aria-hidden>
+                  {counts[t.id]}
+                </span>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      {total === 0 && !undoTitle ? (
-        <EmptyPanel />
-      ) : (
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
-          {[...pinned.map((c) => ({ card: c, item: undefined })), ...rest].map(({ card: c, item }) =>
-            c ? (
+        <TabsContent value="context" className="space-y-3 overflow-y-auto p-4">
+          {me ? (
+            <dl className="space-y-3 text-sm">
+              {[
+                ["Member", me.userName || "You"],
+                ["Company", me.companyName],
+                ["Role", me.role.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase())],
+                ["Project", projectName ?? "None"],
+                ["Answers in this conversation", String(assistant.length)],
+              ].map(([k, v]) => (
+                <div key={k}>
+                  <dt className="text-xs text-muted-foreground">{k}</dt>
+                  <dd className="font-medium">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <Empty>Your context is not available right now.</Empty>
+          )}
+          <div className="flex gap-2.5 rounded-xl bg-muted/60 px-3.5 py-3 text-xs leading-5 text-muted-foreground">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <p>Nothing from a conversation becomes company knowledge until you validate a card.</p>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="agents" className="space-y-2 overflow-y-auto p-4">
+          {agents.length === 0 ? (
+            <Empty>No agent called yet. The ones that take part in an answer appear here.</Empty>
+          ) : (
+            agents.map((a) => (
+              <div key={a.name} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-3.5 py-3 text-sm">
+                <span className="flex min-w-0 items-center gap-2 font-medium"><Bot className="h-4 w-4 shrink-0 text-primary" /><span className="truncate">{a.name}</span>{a.specialty && <span className="truncate text-xs font-normal text-muted-foreground">{a.specialty}</span>}</span>
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">{a.answers} answer{a.answers > 1 ? "s" : ""}</span>
+              </div>
+            ))
+          )}
+        </TabsContent>
+
+        <TabsContent value="sources" className="space-y-3 overflow-y-auto p-4">
+          {sources.length === 0 && feedFor("known", "odoo", "contradiction").length === 0 ? (
+            <Empty>No source cited yet. Knowledge items and Odoo records used in answers show up here.</Empty>
+          ) : (
+            <>
+              {sources.length > 0 && (
+                <section className="space-y-1.5">
+                  <Heading>Cited in this conversation</Heading>
+                  <ul className="space-y-1.5">
+                    {sources.map((s) => (
+                      <li key={`${s.kind}:${s.title}`} className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm">
+                        <p className="font-medium leading-snug">{s.title}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{s.label ?? s.kind}{s.author ? ` · ${s.author}` : ""}{s.date ? ` · ${formatDate(s.date)}` : ""}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {renderFeed(feedFor("known", "odoo", "contradiction"))}
+            </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="rules" className="space-y-3 overflow-y-auto p-4">
+          {feedFor("rule", "quote").length === 0 ? (
+            <Empty>
+              No rule applied yet. Rules come from <Link href="/dashboard/rules" className="font-medium text-foreground underline-offset-2 hover:underline">Company rules</Link>: only approved versions count.
+            </Empty>
+          ) : (
+            renderFeed(feedFor("rule", "quote"))
+          )}
+        </TabsContent>
+
+        <TabsContent value="memory" className="space-y-3 overflow-y-auto p-4">
+          {undoTitle && (
+            <div role="status" className="flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2 text-xs animate-in fade-in slide-in-from-top-1 duration-200 motion-reduce:animate-none">
+              <span className="min-w-0 truncate text-muted-foreground">Ignored &ldquo;{undoTitle}&rdquo;. Nothing was shared.</span>
+              <button
+                type="button"
+                onClick={onUndo}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-foreground transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                Undo
+              </button>
+            </div>
+          )}
+          {orderedCards.length === 0 ? (
+            <Empty>No proposal yet. When you share a method or a tool, My Kulsan suggests a card here. Nothing is shared until you click Validate.</Empty>
+          ) : (
+            orderedCards.map((c) => (
               <KnowledgeCard
                 key={c.id}
                 card={c}
@@ -560,12 +647,43 @@ export function CardPanel({ cards, feed, onUpdateFeed, activeId, flashId, leavin
                 onIgnore={() => onIgnore(c.id)}
                 onEdit={(patch) => onEdit(c.id, patch)}
               />
-            ) : item ? (
-              <FeedCard key={item.id} item={item} active={item.id === activeId} flash={item.id === flashId} onUpdate={(patch) => onUpdateFeed(item.id, patch)} />
-            ) : null,
+            ))
           )}
-        </div>
-      )}
+        </TabsContent>
+
+        <TabsContent value="actions" className="space-y-3 overflow-y-auto p-4">
+          {actions.length === 0 && cards.length === 0 && feedFor("handover").length === 0 ? (
+            <Empty>No action yet. Suggested next steps and cards you validate appear here.</Empty>
+          ) : (
+            <>
+              {actions.length > 0 && (
+                <section className="space-y-1.5">
+                  <Heading>Suggested next steps</Heading>
+                  <ul className="space-y-1.5">
+                    {actions.map((a) => (
+                      <li key={a} className="flex gap-2 rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"><ListChecks className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{a}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {cards.length > 0 && (
+                <section className="space-y-1.5">
+                  <Heading>Knowledge cards</Heading>
+                  <ul className="space-y-1.5">
+                    {cards.map((c) => (
+                      <li key={c.id} className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm">
+                        <p className="font-medium leading-snug">{c.title}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{c.status === "shared" ? "Validated and shared with your company" : "Proposed, waiting for your validation"}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {renderFeed(feedFor("handover"))}
+            </>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

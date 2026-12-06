@@ -1,11 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { z } from "zod"
-import { deleteProposed, getKulsanContext, KnowledgeError, updateProposed } from "@/lib/kulsan/knowledge"
+import { deleteProposed, getKulsanContext, KnowledgeError, updateKnowledge } from "@/lib/kulsan/knowledge"
+import { KNOWLEDGE_CATEGORIES, KNOWLEDGE_VISIBILITIES } from "@/lib/kulsan/knowledge-meta"
 
 const idSchema = z.string().uuid()
 const patchSchema = z.object({
   title: z.string().trim().min(1).max(120),
   content: z.string().trim().min(1).max(4000),
+  category: z.enum(KNOWLEDGE_CATEGORIES).optional(),
+  visibility: z.enum(KNOWLEDGE_VISIBILITIES).optional(),
 })
 
 function failure(error: unknown) {
@@ -22,7 +25,7 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
     if (!idSchema.safeParse(id).success) return NextResponse.json({ error: "This card does not exist anymore." }, { status: 404 })
     const parsed = patchSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) return NextResponse.json({ error: "A card needs a title and a content." }, { status: 400 })
-    const item = await updateProposed(context.ctx, id, parsed.data)
+    const item = await updateKnowledge(context.ctx, id, parsed.data)
     return NextResponse.json({ item })
   } catch (error) {
     return failure(error)

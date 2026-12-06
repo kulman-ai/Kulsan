@@ -139,6 +139,7 @@ export const users = pgTable("users", {
   postalCode: text("postal_code"),
   country: text("country"),
   position: text("position"),
+  department: text("department"),
   profileImage: text("profile_image"), // Path to profile image in public/profiles
   companyId: uuid("company_id").references(() => companies.id), // Nullable - platform admins don't belong to a company
   emailVerified: timestamp("email_verified", { mode: "date" }),
@@ -296,8 +297,12 @@ export const userInvitations = pgTable("user_invitations", {
     .references(() => roles.id)
     .notNull(),
   invitedBy: uuid("invited_by").references(() => users.id), // Who sent the invitation
+  firstName: text("first_name"),
+  lastName: text("last_name"),
+  jobTitle: text("job_title"),
+  department: text("department"),
   token: text("token").notNull().unique(), // Unique token for accepting invitation
-  status: text("status").notNull().default("pending"), // 'pending', 'accepted', 'expired'
+  status: text("status").notNull().default("pending"), // 'pending', 'accepted', 'expired', 'revoked'
   expiresAt: timestamp("expires_at").notNull(), // Invitations expire after 7 days
   createdAt: timestamp("created_at").defaultNow().notNull(),
   acceptedAt: timestamp("accepted_at"),
@@ -2114,8 +2119,28 @@ export const knowledgeItems = pgTable("knowledge_items", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
   validatedAt: timestamp("validated_at"),
+  category: text("category").default("general").notNull(),
+  visibility: text("visibility").default("company").notNull(), // 'company' | 'department' | 'private'
+  version: integer("version").default(1).notNull(),
+  archived: boolean("archived").default(false).notNull(),
+  archivedAt: timestamp("archived_at"),
 }, (table) => ({
   companyStatusIdx: index("knowledge_items_company_status_idx").on(table.companyId, table.status),
+}))
+
+/** Previous content of a card, written on each edit. */
+export const knowledgeItemVersions = pgTable("knowledge_item_versions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  itemId: uuid("item_id").references(() => knowledgeItems.id, { onDelete: "cascade" }).notNull(),
+  version: integer("version").notNull(),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  category: text("category").notNull(),
+  visibility: text("visibility").default("company").notNull(),
+  editedBy: uuid("edited_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  itemIdx: index("knowledge_item_versions_item_idx").on(table.itemId, table.version),
 }))
 
 export type KnowledgeItem = typeof knowledgeItems.$inferSelect
@@ -2126,7 +2151,7 @@ export type NewKnowledgeItem = typeof knowledgeItems.$inferInsert
 // =============================================================================
 
 /** RM6/RM7: only an approved rule is active; approving archives the previous active version of the same key. */
-export const harnessRuleStatusEnum = pgEnum("harness_rule_status", ["pending", "active", "archived", "rejected"])
+export const harnessRuleStatusEnum = pgEnum("harness_rule_status", ["pending", "active", "archived", "rejected", "changes_requested"])
 
 export const harnessRules = pgTable("harness_rules", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -2144,6 +2169,9 @@ export const harnessRules = pgTable("harness_rules", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   approvedAt: timestamp("approved_at"),
   archivedAt: timestamp("archived_at"),
+  revision: integer("revision").default(1).notNull(),
+  reviewerComment: text("reviewer_comment"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
 }, (table) => ({
   oneActivePerKey: uniqueIndex("harness_rules_one_active_idx").on(table.companyId, table.key).where(sql`${table.status} = 'active'`),
   companyKeyStatusIdx: index("harness_rules_company_key_status_idx").on(table.companyId, table.key, table.status),
@@ -2167,3 +2195,73 @@ export const quotes = pgTable("quotes", {
 
 export type Quote = typeof quotes.$inferSelect
 export type NewQuote = typeof quotes.$inferInsert
+
+// =============================================================================
+// KULSAN - Per-company overrides of the default role permissions (lib/kulsan/permissions.ts)
+// =============================================================================
+
+// The global role_permissions table cannot vary per company, hence this override table.
+export const companyRolePermissions = pgTable("company_role_permissions", {
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  role: text("role").notNull(), // KulsanRole
+  permission: text("permission").notNull(), // Permission key, e.g. 'harness.approve'
+  allowed: boolean("allowed").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.companyId, table.role, table.permission] }),
+}))
+
+export type CompanyRolePermission = typeof companyRolePermissions.$inferSelect
+
+/** Per-company on/off switch of a KULSAN agent (lib/kulsan/agents.ts); no row means enabled. */
+export const companyAgentSettings = pgTable("company_agent_settings", {
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  agentId: text("agent_id").notNull(),
+  enabled: boolean("enabled").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.companyId, table.agentId] }),
+}))
+
+// =============================================================================
+// KULSAN - Saved My Kulsan conversations and projects (separate from the support chat tables)
+// =============================================================================
+
+export const kulsanProjects = pgTable("kulsan_projects", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  ownerIdx: index("kulsan_projects_owner_idx").on(table.companyId, table.ownerId),
+}))
+
+export const kulsanConversations = pgTable("kulsan_conversations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  projectId: uuid("project_id").references(() => kulsanProjects.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  userUpdatedIdx: index("kulsan_conversations_user_updated_idx").on(table.companyId, table.userId, table.updatedAt),
+}))
+
+export const kulsanConversationMessages = pgTable("kulsan_conversation_messages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  conversationId: uuid("conversation_id").references(() => kulsanConversations.id, { onDelete: "cascade" }).notNull(),
+  role: text("role").notNull(), // 'user' | 'assistant'
+  content: text("content").notNull(),
+  cards: jsonb("cards"), // Assistant only: sources, panel items, missing data, actions, agents
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  conversationIdx: index("kulsan_conversation_messages_conversation_idx").on(table.conversationId, table.createdAt),
+}))
+
+export type KulsanConversation = typeof kulsanConversations.$inferSelect
+export type KulsanProject = typeof kulsanProjects.$inferSelect

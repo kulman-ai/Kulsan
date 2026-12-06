@@ -26,6 +26,9 @@ import {
   Library,
   Scale,
   Calculator,
+  UsersRound,
+  Bot,
+  Activity,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -37,6 +40,8 @@ import { notify } from "@/lib/notify"
 import { useUser } from "@/lib/contexts/user-context"
 import { usePlatformConfig } from "@/contexts/platform-config-context"
 import { BrandMark } from "@/components/common/brand-mark"
+import { useKulsanAccess } from "@/hooks/use-kulsan-access"
+import type { Permission } from "@/lib/kulsan/permissions"
 
 const assistantItem = {
   name: "My Kulsan",
@@ -189,6 +194,7 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const { isAdmin, isSuperAdmin, isLoading } = useUser()
+  const access = useKulsanAccess()
   const { siteName, siteNameStyle, siteNameHtml, logo, logoDisplayMode } = usePlatformConfig()
   const [isAdminOpen, setIsAdminOpen] = useState(
     pathname.startsWith("/admin") || pathname.startsWith("/dashboard/admin"),
@@ -233,14 +239,23 @@ export function PrivateSidebar({ isOpen = false, onClose }: PrivateSidebarProps)
     window.location.href = "/auth/login"
   }
 
-  const serviceItems: NavItem[] = [
-    assistantItem,
-    { name: "Company memory", href: "/dashboard/memory", icon: Library },
-    { name: "Company rules", href: "/dashboard/rules", icon: Scale },
-    { name: "Quote check", href: "/dashboard/quotes", icon: Calculator },
-    { name: "Document", href: "/dashboard/documents", icon: FolderOpen },
-    connectorsItem,
+  // Without KULSAN access (no company, offline demo) the pages stay listed and explain why they are empty.
+  const allows = (permission: Permission | undefined, hideWhenUnavailable = false) =>
+    !permission ||
+    (access.status === "ready" ? access.isPlatformAdmin || access.permissions.has(permission) : access.status === "unavailable" && !hideWhenUnavailable)
+
+  const serviceEntries: { item: NavItem; permission?: Permission; hideWhenUnavailable?: boolean }[] = [
+    { item: assistantItem },
+    { item: { name: "Agents", href: "/dashboard/agents", icon: Bot }, permission: "agents.view", hideWhenUnavailable: true },
+    { item: { name: "Company memory", href: "/dashboard/memory", icon: Library }, permission: "brain.view" },
+    { item: { name: "Company rules", href: "/dashboard/rules", icon: Scale }, permission: "harness.view" },
+    { item: { name: "Quote check", href: "/dashboard/quotes", icon: Calculator }, permission: "quotes.view" },
+    { item: { name: "Document", href: "/dashboard/documents", icon: FolderOpen } },
+    { item: connectorsItem },
+    { item: { name: "Activity", href: "/dashboard/activity", icon: Activity }, permission: "activity.view", hideWhenUnavailable: true },
+    { item: { name: "Team & people", href: "/dashboard/team", icon: UsersRound }, permission: "users.view", hideWhenUnavailable: true },
   ]
+  const serviceItems = serviceEntries.filter((e) => allows(e.permission, e.hideWhenUnavailable)).map((e) => e.item)
 
   return (
     <TooltipProvider delayDuration={0}>

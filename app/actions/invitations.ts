@@ -1,13 +1,24 @@
 'use server'
 
 import { db } from "@/db"
-import { userInvitations, users, companies, roles, userRoles } from "@/db/schema"
+import { userInvitations, users, companies, userRoles } from "@/db/schema"
 import { eq, and } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { getCurrentUser, hashPassword, createToken, setAuthCookie } from "@/lib/auth"
 import { emailRouter } from "@/lib/email"
 import { headers } from "next/headers"
 import { getPlatformConfig } from "@/lib/config"
+import { isAdmin } from "@/lib/auth/server"
+import { getKulsanContext } from "@/lib/kulsan/knowledge"
+import { can, isKulsanRole, legacyRoleFor, ROLE_LABELS } from "@/lib/kulsan/permissions"
+import { setMemberRole } from "@/lib/kulsan/team"
+
+/** Platform admins (checked in the database), or members allowed to invite in the invitation's own company. */
+async function canManageInvitation(userId: string, companyId: string) {
+  if (await isAdmin(userId)) return true
+  const context = await getKulsanContext()
+  return context.ok && can(context.ctx, "users.invite", companyId)
+}
 
 export async function resendInvitation(invitationId: string) {
   try {
@@ -32,10 +43,7 @@ export async function resendInvitation(invitationId: string) {
     // Check permissions (must be admin of the company or platform admin)
     // Simplified check: if user is in the same company or is super_admin
     // In a real app, you'd check specific permissions
-    const isPlatformAdmin = currentUser.roles?.some(r => ['admin', 'super_admin'].includes(r))
-    const isCompanyAdmin = currentUser.companyId === invitation.companyId // Assuming basic check for now
-
-    if (!isPlatformAdmin && !isCompanyAdmin) {
+    if (!(await canManageInvitation(currentUser.userId, invitation.companyId))) {
       return { success: false, error: "You do not have permission to manage this invitation" }
     }
 
@@ -67,7 +75,7 @@ export async function resendInvitation(invitationId: string) {
           companyName: invitation.company?.name || "the team",
           actionUrl: inviteUrl,
           siteName: platformConfig.siteName,
-          roleName: invitation.role?.name === "writer" ? "Writer (Read & Write)" : "Reader (Read only)",
+          roleName: invitation.role && isKulsanRole(invitation.role.name) ? ROLE_LABELS[invitation.role.name] : invitation.role?.name === "writer" ? "Writer (Read & Write)" : "Reader (Read only)",
         },
       })
 
@@ -88,6 +96,10 @@ export async function resendInvitation(invitationId: string) {
 
 export async function getPendingInvitations() {
     try {
+        const currentUser = await getCurrentUser()
+        if (!currentUser || !(await isAdmin(currentUser.userId))) {
+            return { success: false, error: "Permission denied" }
+        }
         const invitations = await db.query.userInvitations.findMany({
             where: eq(userInvitations.status, 'pending'),
             with: {
@@ -119,10 +131,7 @@ export async function cancelInvitation(invitationId: string) {
             return { success: false, error: "Invitation not found" }
         }
 
-        const isPlatformAdmin = currentUser.roles?.some(r => ['admin', 'super_admin'].includes(r))
-        const isCompanyAdmin = currentUser.companyId === invitation.companyId
-
-        if (!isPlatformAdmin && !isCompanyAdmin) {
+        if (!(await canManageInvitation(currentUser.userId, invitation.companyId))) {
             return { success: false, error: "Permission denied" }
         }
 
@@ -180,23 +189,22 @@ export async function acceptInvitation(token: string, data: { firstName: string,
       lastName: data.lastName,
       password: hashedPassword,
       companyId: invitation.companyId,
+      position: invitation.jobTitle,
+      department: invitation.department,
       isActive: true,
       emailVerified: new Date(), // Auto verify email since they clicked the link
     }).returning()
 
-    // Assign role
-    let roleName = "reader"
-    if (invitation.roleId) {
-      await db.insert(userRoles).values({
-        userId: newUser.id,
-        roleId: invitation.roleId
-      })
-      
-      const role = await db.query.roles.findFirst({
-        where: eq(roles.id, invitation.roleId)
-      })
-      if (role) roleName = role.name
+    // Assign role: a KULSAN role also gets its NeoSaaS writer/reader role (setMemberRole).
+    const invitedRole = invitation.role?.name ?? "reader"
+    let roleNames = [invitedRole]
+    if (isKulsanRole(invitedRole)) {
+      await setMemberRole(newUser.id, invitedRole)
+      roleNames = [invitedRole, legacyRoleFor(invitedRole)]
+    } else {
+      await db.insert(userRoles).values({ userId: newUser.id, roleId: invitation.roleId })
     }
+    const roleName = roleNames.includes("writer") ? "writer" : "reader"
 
     // Update invitation status
     await db.update(userInvitations)
@@ -209,7 +217,7 @@ export async function acceptInvitation(token: string, data: { firstName: string,
       userId: newUser.id,
       email: newUser.email,
       companyId: newUser.companyId || undefined,
-      roles: [roleName],
+      roles: roleNames,
       permissions: permissions,
     })
 
