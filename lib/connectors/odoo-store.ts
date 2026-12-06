@@ -78,7 +78,7 @@ async function companyOdooRow(userId: string) {
     .select({ connection: oauthConnections })
     .from(oauthConnections)
     .innerJoin(users, eq(oauthConnections.userId, users.id))
-    .where(and(eq(users.companyId, me.companyId), eq(users.isActive, true), eq(oauthConnections.provider, PROVIDER)))
+    .where(and(eq(users.companyId, me.companyId), eq(users.isActive, true), eq(oauthConnections.isActive, true), eq(oauthConnections.provider, PROVIDER)))
     .orderBy(asc(oauthConnections.createdAt))
     .limit(1)
   return row?.connection
