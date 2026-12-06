@@ -41,6 +41,8 @@ jobs:
       - name: Setup pnpm
         if: steps.secret.outputs.present == 'true'
         uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.4 # same as the Dockerfile
 
       - name: Setup Node.js
         if: steps.secret.outputs.present == 'true'
