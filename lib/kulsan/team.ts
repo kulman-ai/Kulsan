@@ -253,7 +253,7 @@ export async function revokeInvitation(ctx: KulsanContext, id: string) {
 
 async function countActiveAdmins(companyId: string) {
   const members = await db.select({ id: users.id }).from(users).where(and(eq(users.companyId, companyId), eq(users.isActive, true)))
-  const memberRoles = await getMemberRoles(members.map((m) => m.id), ctx.companyId)
+  const memberRoles = await getMemberRoles(members.map((m) => m.id), companyId)
   return [...memberRoles.values()].filter((r) => r === "company_admin").length
 }
 
