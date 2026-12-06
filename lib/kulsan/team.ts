@@ -107,7 +107,7 @@ export async function getTeam(ctx: KulsanContext) {
     .from(users)
     .where(eq(users.companyId, ctx.companyId))
     .orderBy(users.firstName)
-  const memberRoles = await getMemberRoles(members.map((m) => m.id))
+  const memberRoles = await getMemberRoles(members.map((m) => m.id), ctx.companyId)
 
   const invitationRows = await db
     .select({ invitation: userInvitations, roleName: roles.name })
@@ -253,7 +253,7 @@ export async function revokeInvitation(ctx: KulsanContext, id: string) {
 
 async function countActiveAdmins(companyId: string) {
   const members = await db.select({ id: users.id }).from(users).where(and(eq(users.companyId, companyId), eq(users.isActive, true)))
-  const memberRoles = await getMemberRoles(members.map((m) => m.id))
+  const memberRoles = await getMemberRoles(members.map((m) => m.id), ctx.companyId)
   return [...memberRoles.values()].filter((r) => r === "company_admin").length
 }
 
@@ -284,13 +284,16 @@ export async function updateMember(ctx: KulsanContext, memberId: string, patch: 
     columns: { id: true, email: true, isActive: true, position: true, department: true },
   })
   if (!member) throw new TeamError(404, "This person is not in your company.")
-  const currentRole = (await getMemberRoles([memberId])).get(memberId) ?? "intern"
+  const currentRole = (await getMemberRoles([memberId], ctx.companyId)).get(memberId) ?? "intern"
   const isSelf = memberId === ctx.userId
 
   if (patch.role !== undefined || patch.jobTitle !== undefined || patch.department !== undefined) {
     need(ctx, "users.edit", "Your role cannot edit people.")
   }
-  if (patch.status !== undefined) need(ctx, "users.suspend", "Your role cannot suspend people.")
+  if (patch.status !== undefined) {
+    need(ctx, "users.suspend", "Your role cannot suspend people.")
+    if (currentRole === "company_admin") assertCanGrant(ctx, currentRole)
+  }
   if (isSelf && (patch.role !== undefined || patch.status !== undefined)) throw new TeamError(400, "You cannot change your own role or status.")
 
   const roleChanges = patch.role !== undefined && patch.role !== currentRole

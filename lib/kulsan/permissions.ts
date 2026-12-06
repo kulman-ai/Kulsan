@@ -110,11 +110,11 @@ export function effectivePermissions(role: KulsanRole, overrides: readonly Permi
   return set
 }
 
-// Users without an explicit KULSAN role: the NeoSaaS company creator ("writer") is the company admin.
-export function kulsanRoleFromRoleNames(roleNames: readonly string[]): KulsanRole {
+// Without an explicit KULSAN role, only the company's first member keeps admin from the legacy "writer" role: invited writers must not become admins.
+export function kulsanRoleFromRoleNames(roleNames: readonly string[], isCompanyOwner = false): KulsanRole {
   const explicit = KULSAN_ROLES.find((r) => roleNames.includes(r))
   if (explicit) return explicit
-  if (roleNames.includes("writer")) return "company_admin"
+  if (roleNames.includes("writer")) return isCompanyOwner ? "company_admin" : "employee"
   if (roleNames.includes("reader")) return "employee"
   return "intern"
 }

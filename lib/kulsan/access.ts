@@ -1,7 +1,7 @@
 // Server only: loads a member's KULSAN role and effective permissions from the database.
-import { and, eq, inArray } from "drizzle-orm"
+import { and, asc, eq, inArray } from "drizzle-orm"
 import { db } from "@/db"
-import { companyRolePermissions, roles, systemLogs, userRoles } from "@/db/schema"
+import { companyRolePermissions, roles, systemLogs, userRoles, users } from "@/db/schema"
 import {
   effectivePermissions,
   isKulsanRole,
@@ -26,16 +26,22 @@ export async function getCompanyOverrides(companyId: string, role?: KulsanRole):
   return rows.flatMap((r) => (isKulsanRole(r.role) && isPermission(r.permission) ? [{ role: r.role, permission: r.permission, allowed: r.allowed }] : []))
 }
 
+export async function getCompanyOwnerId(companyId: string): Promise<string | null> {
+  const [first] = await db.select({ id: users.id }).from(users).where(eq(users.companyId, companyId)).orderBy(asc(users.createdAt)).limit(1)
+  return first?.id ?? null
+}
+
 export async function loadAccess(userId: string, companyId: string): Promise<AccessSubject> {
-  const roleNames = await getRoleNames(userId)
-  const role = kulsanRoleFromRoleNames(roleNames)
+  const [roleNames, ownerId] = await Promise.all([getRoleNames(userId), getCompanyOwnerId(companyId)])
+  const role = kulsanRoleFromRoleNames(roleNames, ownerId === userId)
   const overrides = await getCompanyOverrides(companyId, role)
   return { companyId, role, isPlatformAdmin: isPlatformAdminRoles(roleNames), permissions: effectivePermissions(role, overrides) }
 }
 
 /** Role of several members at once, for the team list. */
-export async function getMemberRoles(userIds: string[]): Promise<Map<string, KulsanRole>> {
+export async function getMemberRoles(userIds: string[], companyId: string): Promise<Map<string, KulsanRole>> {
   if (userIds.length === 0) return new Map()
+  const ownerId = await getCompanyOwnerId(companyId)
   const rows = await db
     .select({ userId: userRoles.userId, name: roles.name })
     .from(userRoles)
@@ -43,7 +49,7 @@ export async function getMemberRoles(userIds: string[]): Promise<Map<string, Kul
     .where(inArray(userRoles.userId, userIds))
   const names = new Map<string, string[]>()
   for (const r of rows) names.set(r.userId, [...(names.get(r.userId) ?? []), r.name])
-  return new Map(userIds.map((id) => [id, kulsanRoleFromRoleNames(names.get(id) ?? [])]))
+  return new Map(userIds.map((id) => [id, kulsanRoleFromRoleNames(names.get(id) ?? [], id === ownerId)]))
 }
 
 /** Governance history (spec 2.4): every role, status and permission change goes to system_logs. */
