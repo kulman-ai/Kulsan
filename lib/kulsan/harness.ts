@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/pg-core"
 import { db } from "@/db"
 import { harnessRules, users } from "@/db/schema"
 import type { KulsanContext } from "./knowledge"
+import { logAccessChange } from "./access"
 import { can } from "./permissions"
 import type { RuleKey } from "./rules"
 
@@ -20,7 +21,7 @@ export interface RuleView {
   value: number
   unit: string
   version: number | null
-  status: "pending" | "active" | "archived" | "rejected"
+  status: "pending" | "active" | "archived" | "rejected" | "changes_requested"
   justification: string
   sourceRef: string | null
   proposedBy: string
@@ -28,10 +29,15 @@ export interface RuleView {
   createdAt: string
   approvedAt: string | null
   archivedAt: string | null
+  reviewerComment: string | null
+  reviewedBy: string | null
+  /** The signed-in member proposed this rule. */
+  mine: boolean
 }
 
 const proposer = alias(users, "proposer")
 const approver = alias(users, "approver")
+const reviewer = alias(users, "reviewer")
 
 const fullName = (first: string | null, last: string | null) => (first === null ? null : `${first} ${last ?? ""}`.trim())
 
@@ -43,15 +49,18 @@ function selectRules() {
       proposerLast: proposer.lastName,
       approverFirst: approver.firstName,
       approverLast: approver.lastName,
+      reviewerFirst: reviewer.firstName,
+      reviewerLast: reviewer.lastName,
     })
     .from(harnessRules)
     .innerJoin(proposer, eq(proposer.id, harnessRules.proposedBy))
     .leftJoin(approver, eq(approver.id, harnessRules.approvedBy))
+    .leftJoin(reviewer, eq(reviewer.id, harnessRules.reviewedBy))
 }
 
 type RuleRow = Awaited<ReturnType<typeof selectRules>>[number]
 
-function toView({ rule, proposerFirst, proposerLast, approverFirst, approverLast }: RuleRow): RuleView {
+function toView({ rule, proposerFirst, proposerLast, approverFirst, approverLast, reviewerFirst, reviewerLast }: RuleRow, userId: string): RuleView {
   return {
     id: rule.id,
     key: rule.key,
@@ -67,6 +76,9 @@ function toView({ rule, proposerFirst, proposerLast, approverFirst, approverLast
     createdAt: rule.createdAt.toISOString(),
     approvedAt: rule.approvedAt?.toISOString() ?? null,
     archivedAt: rule.archivedAt?.toISOString() ?? null,
+    reviewerComment: rule.reviewerComment,
+    reviewedBy: fullName(reviewerFirst, reviewerLast),
+    mine: rule.proposedBy === userId,
   }
 }
 
@@ -87,6 +99,9 @@ export async function proposeRule(ctx: KulsanContext, input: { key: RuleKey; lab
     .returning({ id: harnessRules.id })
   return row
 }
+
+const logRule = (ctx: KulsanContext, id: string, message: string, details: Record<string, unknown>) =>
+  logAccessChange({ actorId: ctx.userId, companyId: ctx.companyId, category: "kulsan.rule", message, resourceId: id, details })
 
 async function ownPending(ctx: KulsanContext, id: string) {
   if (!can(ctx, "harness.approve")) throw new HarnessError(403, "Only an authorized approver can decide on a rule.")
@@ -119,6 +134,9 @@ export async function approveRule(ctx: KulsanContext, id: string) {
         .returning({ id: harnessRules.id, version: harnessRules.version })
       if (!activated) throw new HarnessError(409, "This rule was already decided.")
       return activated
+    }).then(async (activated) => {
+      await logRule(ctx, id, `Rule approved: ${rule.label} ${rule.value} ${rule.unit} (v${activated.version})`, { action: "approve", key: rule.key, version: activated.version })
+      return activated
     })
   } catch (error) {
     if (error instanceof HarnessError) throw error
@@ -129,13 +147,40 @@ export async function approveRule(ctx: KulsanContext, id: string) {
 }
 
 export async function rejectRule(ctx: KulsanContext, id: string) {
-  await ownPending(ctx, id)
+  const rule = await ownPending(ctx, id)
   const [row] = await db
     .update(harnessRules)
     .set({ status: "rejected" })
     .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.status, "pending")))
     .returning({ id: harnessRules.id })
   if (!row) throw new HarnessError(409, "This rule was already decided.")
+  await logRule(ctx, id, `Rule rejected: ${rule.label} ${rule.value} ${rule.unit}`, { action: "reject", key: rule.key })
+  return row
+}
+
+/** The reviewer sends a pending rule back to its author with a comment; it stays inactive. */
+export async function requestRuleChanges(ctx: KulsanContext, id: string, comment: string) {
+  const rule = await ownPending(ctx, id)
+  const [row] = await db
+    .update(harnessRules)
+    .set({ status: "changes_requested", reviewerComment: comment, reviewedBy: ctx.userId })
+    .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.status, "pending")))
+    .returning({ id: harnessRules.id })
+  if (!row) throw new HarnessError(409, "This rule was already decided.")
+  await logRule(ctx, id, `Changes requested on rule: ${rule.label} ${rule.value} ${rule.unit}`, { action: "request_changes", key: rule.key })
+  return row
+}
+
+/** Only the author edits and resubmits a rule sent back, so it goes through approval again. */
+export async function resubmitRule(ctx: KulsanContext, id: string, input: { label: string; value: number; justification: string }) {
+  if (!can(ctx, "harness.propose")) throw new HarnessError(403, "Your role cannot propose company rules.")
+  const [row] = await db
+    .update(harnessRules)
+    .set({ label: input.label, value: input.value, justification: input.justification, status: "pending" })
+    .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.proposedBy, ctx.userId), eq(harnessRules.status, "changes_requested")))
+    .returning({ id: harnessRules.id, key: harnessRules.key })
+  if (!row) throw new HarnessError(409, "Only the author can resubmit a rule that was sent back.")
+  await logRule(ctx, id, `Rule resubmitted: ${input.label} ${input.value}`, { action: "resubmit", key: row.key })
   return row
 }
 
@@ -157,7 +202,7 @@ export async function getActiveRule(ctx: KulsanContext, key: RuleKey): Promise<A
     .orderBy(desc(harnessRules.version))
     .limit(1)
   return {
-    ...toView(active),
+    ...toView(active, ctx.userId),
     version: active.rule.version,
     previous: previous?.version != null ? { value: Number(previous.value), version: previous.version } : null,
   }
@@ -173,12 +218,13 @@ export async function getHarnessVersion(ctx: KulsanContext) {
 }
 
 export async function listRules(ctx: KulsanContext) {
-  const rows = (await selectRules().where(eq(harnessRules.companyId, ctx.companyId)).orderBy(desc(harnessRules.createdAt)).limit(200)).map(toView)
+  const rows = (await selectRules().where(eq(harnessRules.companyId, ctx.companyId)).orderBy(desc(harnessRules.createdAt)).limit(200)).map((r) => toView(r, ctx.userId))
   const history = rows
     .filter((r) => r.status === "active" || r.status === "archived")
     .sort((a, b) => a.key.localeCompare(b.key) || (b.version ?? 0) - (a.version ?? 0))
   return {
     pending: rows.filter((r) => r.status === "pending"),
+    changesRequested: rows.filter((r) => r.status === "changes_requested"),
     active: rows.filter((r) => r.status === "active"),
     history,
     rejected: rows.filter((r) => r.status === "rejected").slice(0, 10),

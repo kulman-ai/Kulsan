@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Check, Clock, History, Scale, ShieldCheck, X } from "lucide-react"
+import { Check, Clock, History, MessageSquareWarning, Scale, ShieldCheck, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 
 interface RulesData {
   pending: RuleView[]
+  changesRequested: RuleView[]
   active: RuleView[]
   history: RuleView[]
   rejected: RuleView[]
@@ -33,8 +34,9 @@ function StatusBadge({ status }: { status: RuleView["status"] }) {
     pending: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
     archived: "bg-muted text-muted-foreground",
     rejected: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
+    changes_requested: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
   }
-  const labels: Record<RuleView["status"], string> = { active: "Active", pending: "Pending", archived: "Archived", rejected: "Rejected" }
+  const labels: Record<RuleView["status"], string> = { active: "Active", pending: "Pending", archived: "Archived", rejected: "Rejected", changes_requested: "Changes requested" }
   return <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", styles[status])}>{labels[status]}</span>
 }
 
@@ -125,6 +127,19 @@ function ProposeForm({ onDone }: { onDone: () => void }) {
 function PendingList({ rules, canApprove, onDone }: { rules: RuleView[]; canApprove: boolean; onDone: () => void }) {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [commentFor, setCommentFor] = useState<string | null>(null)
+  const [comment, setComment] = useState("")
+
+  async function requestChanges(id: string) {
+    setBusyId(id)
+    setError(null)
+    const res = await postJson(`/api/kulsan/rules/${id}/request-changes`, { comment }, "The decision could not be saved. Try again in a moment.")
+    setBusyId(null)
+    if (!res.ok) return setError(res.message)
+    setCommentFor(null)
+    setComment("")
+    onDone()
+  }
 
   async function decide(id: string, action: "approve" | "reject") {
     setBusyId(id)
@@ -165,6 +180,10 @@ function PendingList({ rules, canApprove, onDone }: { rules: RuleView[]; canAppr
                   <X aria-hidden="true" />
                   Reject
                 </Button>
+                <Button size="sm" variant="outline" disabled={busyId !== null} onClick={() => setCommentFor(commentFor === r.id ? null : r.id)}>
+                  <MessageSquareWarning aria-hidden="true" />
+                  Request changes
+                </Button>
               </div>
             ) : (
               <p className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
@@ -172,6 +191,94 @@ function PendingList({ rules, canApprove, onDone }: { rules: RuleView[]; canAppr
                 Waiting for approval
               </p>
             )}
+            {canApprove && commentFor === r.id && (
+              <div className="space-y-2">
+                <Textarea aria-label="What should change?" required maxLength={1000} rows={3} placeholder="What should the author change?" value={comment} onChange={(e) => setComment(e.target.value)} />
+                <Button size="sm" disabled={busyId !== null || !comment.trim()} onClick={() => requestChanges(r.id)}>
+                  {busyId === r.id ? "Sending…" : "Send back to the author"}
+                </Button>
+              </div>
+            )}
+          </div>
+        ))}
+        <p aria-live="polite" className="text-sm text-destructive">
+          {error}
+        </p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function ChangesRequestedList({ rules, onDone }: { rules: RuleView[]; onDone: () => void }) {
+  const [editing, setEditing] = useState<string | null>(null)
+  const [label, setLabel] = useState("")
+  const [value, setValue] = useState("")
+  const [justification, setJustification] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  function startEdit(r: RuleView) {
+    setEditing(r.id)
+    setLabel(r.label)
+    setValue(String(r.value))
+    setJustification(r.justification)
+    setError(null)
+  }
+
+  async function resubmit(e: React.FormEvent, id: string) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    const res = await postJson(`/api/kulsan/rules/${id}/resubmit`, { label, value: Number(value), justification }, "The rule could not be saved. Try again in a moment.")
+    setBusy(false)
+    if (!res.ok) return setError(res.message)
+    setEditing(null)
+    onDone()
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg">Sent back for changes</CardTitle>
+        <CardDescription>A reviewer asked for changes. The author edits the rule and sends it again; it has no effect meanwhile.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {rules.map((r) => (
+          <div key={r.id} className="space-y-2 rounded-xl border border-orange-200 bg-orange-50/60 p-4 dark:border-orange-900/50 dark:bg-orange-950/20">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold">
+                {r.label} {r.value} {r.unit}
+              </p>
+              <StatusBadge status="changes_requested" />
+            </div>
+            <p className="text-sm leading-6 text-muted-foreground">{r.justification}</p>
+            <p className="rounded-lg bg-background/70 p-3 text-sm">
+              <span className="font-medium">{r.reviewedBy ?? "A reviewer"}:</span> {r.reviewerComment}
+            </p>
+            <p className="text-xs text-muted-foreground">Proposed by {r.proposedBy}</p>
+            {r.mine && editing !== r.id && (
+              <Button size="sm" onClick={() => startEdit(r)}>
+                Edit and resubmit
+              </Button>
+            )}
+            {r.mine && editing === r.id && (
+              <form onSubmit={(e) => resubmit(e, r.id)} className="space-y-3">
+                <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
+                  <Input aria-label="Label" required maxLength={120} value={label} onChange={(e) => setLabel(e.target.value)} />
+                  <Input aria-label="Value (%)" required type="number" inputMode="decimal" min={0} max={100} step="0.1" value={value} onChange={(e) => setValue(e.target.value)} />
+                </div>
+                <Textarea aria-label="Justification" required maxLength={2000} rows={3} value={justification} onChange={(e) => setJustification(e.target.value)} />
+                <div className="flex gap-2">
+                  <Button type="submit" size="sm" disabled={busy}>
+                    {busy ? "Sending…" : "Resubmit for approval"}
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setEditing(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            )}
+            {!r.mine && <p className="text-xs text-muted-foreground">Waiting for {r.proposedBy} to edit it.</p>}
           </div>
         ))}
         <p aria-live="polite" className="text-sm text-destructive">
@@ -323,6 +430,7 @@ export default function RulesPage() {
             )}
             <PendingList rules={data.pending} canApprove={data.canApprove} onDone={load} />
           </div>
+          {data.changesRequested.length > 0 && <ChangesRequestedList rules={data.changesRequested} onDone={load} />}
           <Timeline history={data.history} />
           {data.rejected.length > 0 && (
             <Card>
