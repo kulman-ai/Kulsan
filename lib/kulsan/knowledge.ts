@@ -1,5 +1,5 @@
 // Server only: company knowledge memory of My Kulsan.
-import { and, desc, eq, or, sql, type SQL } from "drizzle-orm"
+import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm"
 import { db } from "@/db"
 import { knowledgeItemVersions, knowledgeItems, users } from "@/db/schema"
 import { getCurrentUser } from "@/lib/auth"
@@ -219,28 +219,34 @@ async function searchValidated(ctx: KulsanContext, filters: MemoryFilters, limit
   )
 
   const rows = await db
-    .select({
-      id: knowledgeItems.id,
-      title: knowledgeItems.title,
-      content: knowledgeItems.content,
-      kind: knowledgeItems.kind,
-      sourceRef: knowledgeItems.sourceRef,
-      validatedAt: knowledgeItems.validatedAt,
-      category: knowledgeItems.category,
-      visibility: knowledgeItems.visibility,
-      version: knowledgeItems.version,
-      archived: knowledgeItems.archived,
-      firstName: users.firstName,
-      lastName: users.lastName,
-      position: users.position,
-    })
+    .select(retrievedColumns)
     .from(knowledgeItems)
     .innerJoin(users, eq(users.id, knowledgeItems.authorId))
     .where(where)
     .orderBy(desc(score), desc(knowledgeItems.validatedAt))
     .limit(Math.min(Math.max(limit, 1), 50))
 
-  return rows.map((r) => ({
+  return rows.map(toRetrieved)
+}
+
+const retrievedColumns = {
+  id: knowledgeItems.id,
+  title: knowledgeItems.title,
+  content: knowledgeItems.content,
+  kind: knowledgeItems.kind,
+  sourceRef: knowledgeItems.sourceRef,
+  validatedAt: knowledgeItems.validatedAt,
+  category: knowledgeItems.category,
+  visibility: knowledgeItems.visibility,
+  version: knowledgeItems.version,
+  archived: knowledgeItems.archived,
+  firstName: users.firstName,
+  lastName: users.lastName,
+  position: users.position,
+}
+
+function toRetrieved(r: { id: string; title: string; content: string; kind: string; sourceRef: string | null; validatedAt: Date | null; category: string; visibility: string; version: number; archived: boolean; firstName: string; lastName: string; position: string | null }): RetrievedItem {
+  return {
     id: r.id,
     title: r.title,
     excerpt: excerpt(r.content),
@@ -254,7 +260,18 @@ async function searchValidated(ctx: KulsanContext, filters: MemoryFilters, limit
     visibility: r.visibility,
     version: r.version,
     archived: r.archived,
-  }))
+  }
+}
+
+/** Same rules as a live answer (validated, not archived, visibleTo, brain.view), for cards already referenced by id. */
+export async function getVisibleItems(ctx: KulsanContext, ids: string[]): Promise<Map<string, RetrievedItem>> {
+  if (ids.length === 0 || !can(ctx, "brain.view")) return new Map()
+  const rows = await db
+    .select(retrievedColumns)
+    .from(knowledgeItems)
+    .innerJoin(users, eq(users.id, knowledgeItems.authorId))
+    .where(and(inArray(knowledgeItems.id, ids), eq(knowledgeItems.companyId, ctx.companyId), eq(knowledgeItems.status, "validated"), eq(knowledgeItems.archived, false), visibleTo(ctx)))
+  return new Map(rows.map((r) => [r.id, toRetrieved(r)]))
 }
 
 /** RM3: only validated, non-archived items of the caller's own company that the caller may see. */

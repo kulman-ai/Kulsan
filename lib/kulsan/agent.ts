@@ -10,7 +10,7 @@ import { KNOWLEDGE_KINDS, listCompanyKnowledge, proposeKnowledge, retrieveKnowle
 import { buildLeaderPrompt, buildSystemPrompt, KULSAN_TOOLS, LEADER_TOOLS } from "./prompt"
 import { evaluateQuote } from "./quotes"
 import { RULE_KEYS, RULE_LABELS, VERDICT_LABELS } from "./rules"
-import type { AskHistoryMessage, AskMode, AskPanelItem, AskResponse, AskSource, KnownItem, LeaderAnswer, ReaderDoc, TraceRef, TraceStep } from "./types"
+import type { AskHistoryMessage, AskMode, AskPanelItem, AskResponse, AskSource, KnownItem, LeaderAnswer, OdooRecordRef, ReaderDoc, TraceRef, TraceStep } from "./types"
 
 const MAX_ROUNDS = 5
 const CALL_TIMEOUT_MS = 30_000
@@ -92,7 +92,7 @@ const odooArgs = z.object({
 })
 const ODOO_ROWS_FOR_MODEL = 20
 const ODOO_RECORDS_IN_READER = 5
-const READER_CONTENT_MAX = 4000
+export const READER_CONTENT_MAX = 4000
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const clip = (text: string, max = 60) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text)
@@ -100,6 +100,30 @@ const euro = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
 const fieldLabel = (key: string) => {
   const text = key.replace(/_id$/, "").replace(/_/g, " ")
   return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+type SheetDoc = Extract<ReaderDoc, { type: "sheet" }>
+
+export function odooSheetDoc(id: string, label: string, row: Record<string, unknown>, fallbackTitle: string, odoo?: OdooRecordRef): SheetDoc {
+  const title = typeof row.name === "string" && row.name ? row.name : fallbackTitle
+  const fields = Object.entries(row).flatMap(([key, value]) => (value === null ? [] : [{ label: fieldLabel(key), value: String(value) }]))
+  return { type: "sheet", id, title, subtitle: `Odoo · ${label}`, fields, ...(odoo && { odoo }) }
+}
+
+export function quoteSheetDoc(result: { amountExclTax: number; directCost: number; margin: number; threshold: number; verdict: keyof typeof VERDICT_LABELS }): SheetDoc {
+  return {
+    type: "sheet",
+    id: `quote:${result.amountExclTax}-${result.directCost}`,
+    title: "Quote check",
+    subtitle: "Margin computed in code against the active rule",
+    fields: [
+      { label: "Amount excl. tax", value: `${euro.format(result.amountExclTax)} €` },
+      { label: "Direct cost", value: `${euro.format(result.directCost)} €` },
+      { label: "Gross margin", value: `${result.margin} %` },
+      { label: "Threshold", value: `${result.threshold} %` },
+      { label: "Verdict", value: VERDICT_LABELS[result.verdict] },
+    ],
+  }
 }
 
 const contradictionArgs = z.object({ topic: z.string().trim().min(1).max(200), a: z.coerce.number().int(), b: z.coerce.number().int() })
@@ -302,20 +326,9 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
           return { ...result, harnessVersion, note: "No margin rule is active: there is no verdict. Give the margin, say no rule is active, never assume a threshold." }
         }
         const n = markRuleUsed(rule)
-        const quoteId = `quote:${result.amountExclTax}-${result.directCost}`
-        docs.set(quoteId, {
-          type: "sheet",
-          id: quoteId,
-          title: "Quote check",
-          subtitle: "Margin computed in code against the active rule",
-          fields: [
-            { label: "Amount excl. tax", value: `${euro.format(result.amountExclTax)} €` },
-            { label: "Direct cost", value: `${euro.format(result.directCost)} €` },
-            { label: "Gross margin", value: `${result.margin} %` },
-            { label: "Threshold", value: `${result.threshold} %` },
-            { label: "Verdict", value: VERDICT_LABELS[result.verdict] },
-          ],
-        })
+        const sheet = quoteSheetDoc({ ...result, threshold: result.threshold })
+        const quoteId = sheet.id
+        docs.set(quoteId, sheet)
         outcome(`Margin ${result.margin} %: ${VERDICT_LABELS[result.verdict]}`, [{ id: quoteId, kind: "sheet", label: "Quote check" }, ruleRef(rule)])
         return { ...result, ruleSource: n, harnessVersion }
       }
@@ -348,11 +361,11 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
         }
         const { n, id } = odooSource(result)
         const refs = result.rows.slice(0, ODOO_RECORDS_IN_READER).map<TraceRef>((row, i) => {
-          const title = typeof row.name === "string" && row.name ? row.name : `${result.label} ${i + 1}`
           const recordId = `${id}#${i}`
-          const fields = Object.entries(row).flatMap(([key, value]) => (value === null ? [] : [{ label: fieldLabel(key), value: String(value) }]))
-          docs.set(recordId, { type: "sheet", id: recordId, title, subtitle: `Odoo · ${result.label}`, fields })
-          return { id: recordId, kind: "sheet", label: title }
+          const odooId = result.recordIds[i]
+          const sheet = odooSheetDoc(recordId, result.label, row, `${result.label} ${i + 1}`, typeof odooId === "number" ? { resource: result.resource, recordId: odooId } : undefined)
+          docs.set(recordId, sheet)
+          return { id: recordId, kind: "sheet", label: sheet.title }
         })
         outcome(result.count === 0 ? "Odoo: nothing found" : `Odoo: ${result.count} ${result.label.toLowerCase()} found`, refs)
         return {

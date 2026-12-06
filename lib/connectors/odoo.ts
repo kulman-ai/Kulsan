@@ -417,6 +417,8 @@ export interface OdooSearchResult {
   filters: OdooSearchFilters
   /** Compact rows: only the resource's fixed fields, many2one as its name. */
   rows: Record<string, string | number | boolean | null>[]
+  /** Odoo record id of each row, same order; never sent to the model. */
+  recordIds: (number | null)[]
   /** Number of records matching in Odoo (may exceed rows.length). */
   count: number
   /** Computed in code over every matching record (up to TOTALS_CAP), grouped by currency. */
@@ -484,5 +486,19 @@ export async function searchOdoo(session: OdooSession, resource: OdooResource, f
   }
 
   const applied: OdooSearchFilters = { text: f.text, status: f.status, dateFrom: f.dateFrom, dateTo: f.dateTo }
-  return { resource, label: spec.label, filters: applied, rows, count, totals, totalsComplete }
+  const recordIds = raw.map((r) => (typeof r.id === "number" ? r.id : null))
+  return { resource, label: spec.label, filters: applied, rows, recordIds, count, totals, totalsComplete }
+}
+
+/** Re-reads records by id with the same whitelisted fields and resource domain as a search. */
+export async function readOdooRecords(session: OdooSession, resource: OdooResource, ids: number[]): Promise<Map<number, Record<string, string | number | boolean | null>>> {
+  const out = new Map<number, Record<string, string | number | boolean | null>>()
+  const unique = [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))].slice(0, 20)
+  if (unique.length === 0) return out
+  const spec = ODOO_RESOURCES[resource]
+  const raw = await searchRead(session, resource, [...spec.domain, ["id", "in", unique]], [...spec.fields], unique.length)
+  for (const r of raw) {
+    if (typeof r.id === "number") out.set(r.id, Object.fromEntries(spec.fields.map((field) => [field, compactValue(r[field])])))
+  }
+  return out
 }
