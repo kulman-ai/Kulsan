@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm"
+import { and, asc, eq } from "drizzle-orm"
 import { db } from "@/db"
-import { oauthConnections } from "@/db/schema"
+import { oauthConnections, users } from "@/db/schema"
 import { decrypt, encrypt } from "@/lib/email/utils/encryption"
 import type { OdooSession } from "./odoo"
 
@@ -67,10 +67,23 @@ export async function replaceOdooConnection(userId: string, expectedHost: string
   return new URL(values.metadata.url).hostname
 }
 
+// The Odoo instance belongs to the company: a member without their own connection uses the one
+// a colleague connected (read-only), so the whole team sees the same data.
+async function companyOdooRow(userId: string) {
+  const me = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { companyId: true } })
+  if (!me?.companyId) return undefined
+  const [row] = await db
+    .select({ connection: oauthConnections })
+    .from(oauthConnections)
+    .innerJoin(users, eq(oauthConnections.userId, users.id))
+    .where(and(eq(users.companyId, me.companyId), eq(users.isActive, true), eq(oauthConnections.provider, PROVIDER)))
+    .orderBy(asc(oauthConnections.createdAt))
+    .limit(1)
+  return row?.connection
+}
+
 export async function loadOdooSession(userId: string): Promise<OdooSession | null> {
-  const row = await db.query.oauthConnections.findFirst({
-    where: forUser(userId),
-  })
+  const row = (await db.query.oauthConnections.findFirst({ where: forUser(userId) })) ?? (await companyOdooRow(userId))
   if (!row?.accessToken || !row.metadata) return null
   const meta = row.metadata as OdooMetadata
   return { url: meta.url, db: meta.db, uid: meta.uid, api: meta.api, username: row.email, apiKey: await decrypt(row.accessToken) }
