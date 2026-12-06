@@ -1,4 +1,4 @@
-import type { AskHistoryMessage, AskResponse, AskSource, KnownItem } from "@/lib/kulsan/types"
+import type { AskHistoryMessage, AskResponse, AskSource, ChatContextInfo, ConversationDetail, ConversationSummary, KnownItem, ProjectSummary, StoredAnswer } from "@/lib/kulsan/types"
 import type { Reply } from "./mock-brain"
 import type { CompanyCard, DraftCard, FeedDraft, Skill, Source } from "./types"
 
@@ -14,7 +14,7 @@ export const KIND_LABELS: Record<string, string> = {
 const kindLabel = (kind: string) => KIND_LABELS[kind] ?? "Knowledge"
 
 export type AskResult =
-  | { kind: "ok"; reply: Reply }
+  | { kind: "ok"; reply: Reply; agents: string[]; conversationId?: string }
   | { kind: "demo" }
   | { kind: "error"; message: string }
 
@@ -43,7 +43,7 @@ function toCompanyCard(item: KnownItem): CompanyCard {
   }
 }
 
-function toReply(res: AskResponse): Reply {
+export function toReply(res: AskResponse): Reply {
   const sources = res.sources.map(toSource)
   const feed: FeedDraft[] = []
   let newCard: Reply["newCard"]
@@ -75,7 +75,7 @@ function toReply(res: AskResponse): Reply {
   return { text: res.message, sources: sources.length ? sources : undefined, feed, newCard, newCardId, diagnostic }
 }
 
-export async function askKulsan(input: { message: string; history: AskHistoryMessage[]; attachments: string[]; skill?: Skill["id"] }): Promise<AskResult> {
+export async function askKulsan(input: { message: string; history: AskHistoryMessage[]; attachments: string[]; skill?: Skill["id"]; conversationId?: string }): Promise<AskResult> {
   let res: Response
   try {
     res = await fetch("/api/kulsan/ask", {
@@ -88,8 +88,10 @@ export async function askKulsan(input: { message: string; history: AskHistoryMes
   }
   const data = await res.json().catch(() => null)
   if (res.ok && data) {
-    return { kind: "ok", reply: toReply(data as AskResponse) }
+    const answer = data as AskResponse
+    return { kind: "ok", reply: toReply(answer), agents: answer.agents ?? [], conversationId: answer.conversationId }
   }
+  if (data?.code === "conversation_missing") return { kind: "error", message: "This conversation was deleted. Start a new one." }
   // RM10: the local demo brain only steps in when no AI is wired here.
   if (res.status === 503 && (data?.code === "not_configured" || data?.code === "offline")) {
     return { kind: "demo" }
@@ -115,4 +117,37 @@ export const knowledgeApi = {
   edit: (id: string, patch: { title: string; content: string }) =>
     call(`/api/kulsan/knowledge/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }),
   remove: (id: string, keepalive = false) => call(`/api/kulsan/knowledge/${id}`, { method: "DELETE", keepalive }),
+}
+
+/** Rebuilds the reply of a saved assistant message. */
+export const replyFromStored = (text: string, stored: StoredAnswer) => toReply({ message: text, ...stored })
+
+async function json<T>(url: string, init?: RequestInit): Promise<{ data: T | null; error: string | null }> {
+  try {
+    const res = await fetch(url, init)
+    const data = await res.json().catch(() => null)
+    if (res.ok) return { data: data as T, error: null }
+    return { data: null, error: typeof data?.error === "string" ? data.error : "Something went wrong. Try again in a moment." }
+  } catch {
+    return { data: null, error: "Something went wrong. Try again in a moment." }
+  }
+}
+
+const send = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) })
+
+export interface ConversationList {
+  conversations: ConversationSummary[]
+  projects: ProjectSummary[]
+  me: ChatContextInfo
+}
+
+/** Each returns the data or an error message to show. */
+export const conversationsApi = {
+  list: (q?: string) => json<ConversationList>(`/api/kulsan/conversations${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  get: (id: string) => json<ConversationDetail>(`/api/kulsan/conversations/${id}`),
+  update: (id: string, patch: { title?: string; projectId?: string | null }) => call(`/api/kulsan/conversations/${id}`, send("PATCH", patch)),
+  remove: (id: string) => call(`/api/kulsan/conversations/${id}`, { method: "DELETE" }),
+  createProject: (name: string) => json<{ project: ProjectSummary }>("/api/kulsan/projects", send("POST", { name })),
+  renameProject: (id: string, name: string) => call(`/api/kulsan/projects/${id}`, send("PATCH", { name })),
+  removeProject: (id: string) => call(`/api/kulsan/projects/${id}`, { method: "DELETE" }),
 }

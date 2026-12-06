@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
-import { ArrowDown, PanelRight, Upload } from "lucide-react"
+import { ArrowDown, Menu, PanelRight, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { usePageTitle } from "@/hooks/use-page-title"
@@ -13,7 +13,9 @@ import { CardPanel } from "@/components/assistant/card-panel"
 import { Composer } from "@/components/assistant/composer"
 import { AssistantMessage, BrandMark, UserMessage } from "@/components/assistant/message"
 import { SKILLS, think, type Reply } from "@/components/assistant/mock-brain"
-import { askKulsan, knowledgeApi } from "@/components/assistant/api"
+import { askKulsan, conversationsApi, knowledgeApi, replyFromStored } from "@/components/assistant/api"
+import { ConversationList } from "@/components/assistant/conversation-list"
+import type { ChatContextInfo, ConversationDetail, ConversationSummary, ProjectSummary } from "@/lib/kulsan/types"
 import type { Attachment, CardField, DraftCard, FeedItem, Message, Skill, Source } from "@/components/assistant/types"
 
 const MAX_FILES = 10
@@ -81,6 +83,37 @@ function greetingNow() {
 // Module-level so the React compiler does not treat reply handlers as render code.
 const now = () => Date.now()
 
+/** Rebuilds the messages, cards and feed of a saved conversation from what the agent returned. */
+function restore(detail: ConversationDetail) {
+  const messages: Message[] = []
+  const cards: DraftCard[] = []
+  const feed: FeedItem[] = []
+  const known = new Set<string>()
+  for (const m of detail.messages) {
+    if (m.role === "user") {
+      messages.push({ id: m.id, role: "user", text: m.content, shown: m.content.length })
+      continue
+    }
+    const stored = m.cards && { ...m.cards, panel: m.cards.panel.filter((p) => p.type !== "proposal" || detail.proposalStatus[p.knowledgeId]) }
+    const reply: Reply = stored ? replyFromStored(m.content, stored) : { text: m.content }
+    const feedIds: string[] = []
+    for (const draft of reply.feed ?? []) {
+      if (known.has(draft.key)) continue
+      known.add(draft.key)
+      const id = crypto.randomUUID()
+      feed.push({ ...draft, id, createdAt: 0 })
+      feedIds.push(id)
+    }
+    let cardId: string | undefined
+    if (reply.newCard && reply.newCardId) {
+      cardId = reply.newCardId
+      cards.push({ ...reply.newCard, id: cardId, status: detail.proposalStatus[cardId] === "validated" ? "shared" : "proposed" })
+    }
+    messages.push({ id: m.id, role: "assistant", text: m.content, shown: m.content.length, sources: reply.sources, diagnostic: reply.diagnostic, agents: stored?.agents, cardId, feedIds })
+  }
+  return { messages, cards, feed }
+}
+
 const sameSource = (a: Source, b: Source) => a.id === b.id && a.title === b.title && a.kind === b.kind
 
 export default function AssistantChat() {
@@ -112,6 +145,13 @@ export default function AssistantChat() {
   const [atBottom, setAtBottom] = useState(true)
   const [focusToken, setFocusToken] = useState(0)
   const [demo, setDemo] = useState(false)
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [conversations, setConversations] = useState<ConversationSummary[]>([])
+  const [projects, setProjects] = useState<ProjectSummary[]>([])
+  const [me, setMe] = useState<ChatContextInfo | null>(null)
+  const [search, setSearch] = useState("")
+  const [listLoading, setListLoading] = useState(true)
+  const [listOpen, setListOpen] = useState(false)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
@@ -139,6 +179,93 @@ export default function AssistantChat() {
       urls.forEach((u) => URL.revokeObjectURL(u))
     }
   }, [])
+
+  const refreshList = async (q = search) => {
+    const { data } = await conversationsApi.list(q.trim() || undefined)
+    if (data) {
+      setConversations(data.conversations)
+      setProjects(data.projects)
+      setMe(data.me)
+    }
+    setListLoading(false)
+  }
+
+  useEffect(() => {
+    const timer = setTimeout(() => void refreshList(search), search ? 250 : 0)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search])
+
+  const busy = pending || streamingId !== null
+
+  const resetChat = () => {
+    flushDelete()
+    if (undoTimer.current) clearTimeout(undoTimer.current)
+    setMessages([])
+    setCards([])
+    setFeed([])
+    setIgnored(null)
+    setActiveCardId(null)
+    setInput("")
+    setAttachments([])
+    setSkill(null)
+  }
+
+  const newConversation = () => {
+    if (busy) return notify.error("Wait for the answer to finish.")
+    resetChat()
+    setConversationId(null)
+    setListOpen(false)
+  }
+
+  const openConversation = async (id: string) => {
+    if (busy) return notify.error("Wait for the answer to finish.")
+    if (id === conversationId) return setListOpen(false)
+    const { data, error } = await conversationsApi.get(id)
+    if (!data) return notify.error(error ?? "This conversation could not be opened.")
+    resetChat()
+    const restored = restore(data)
+    setMessages(restored.messages)
+    setCards(restored.cards)
+    setFeed(restored.feed)
+    setConversationId(id)
+    setListOpen(false)
+    stickRef.current = true
+  }
+
+  const patchConversation = async (id: string, patch: { title?: string; projectId?: string | null }) => {
+    const error = await conversationsApi.update(id, patch)
+    if (error) notify.error(error)
+    void refreshList()
+  }
+
+  const deleteConversation = async (id: string) => {
+    const error = await conversationsApi.remove(id)
+    if (error) return notify.error(error)
+    if (id === conversationId) {
+      resetChat()
+      setConversationId(null)
+    }
+    void refreshList()
+  }
+
+  const createProject = async (name: string) => {
+    const { error } = await conversationsApi.createProject(name)
+    if (error) notify.error(error)
+    void refreshList()
+  }
+
+  const renameProject = async (id: string, name: string) => {
+    const error = await conversationsApi.renameProject(id, name)
+    if (error) notify.error(error)
+    void refreshList()
+  }
+
+  const deleteProject = async (id: string) => {
+    const error = await conversationsApi.removeProject(id)
+    if (error) return notify.error(error)
+    void refreshList()
+  }
 
   const onScroll = () => {
     const el = scrollRef.current
@@ -316,7 +443,7 @@ export default function AssistantChat() {
     setStreamingId(null)
   }
 
-  const applyReply = (reply: Reply, drafting?: DraftCard) => {
+  const applyReply = (reply: Reply, drafting?: DraftCard, agents?: string[]) => {
     const id = crypto.randomUUID()
     let cardId: string | undefined
 
@@ -342,7 +469,7 @@ export default function AssistantChat() {
     }
 
     setPending(false)
-    setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, diagnostic: reply.diagnostic, followUp: reply.followUp, cardId, feedIds: added.map((f) => f.id) }])
+    setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, diagnostic: reply.diagnostic, followUp: reply.followUp, agents, cardId, feedIds: added.map((f) => f.id) }])
     stream(id, reply.text.length)
   }
 
@@ -363,8 +490,13 @@ export default function AssistantChat() {
         history: history.filter((m) => !m.error && m.text).map((m) => ({ role: m.role, text: m.text })),
         attachments: files.map((f) => f.name),
         skill: withSkill?.id,
+        conversationId: conversationId ?? undefined,
       })
-      if (result.kind === "ok") return applyReply(result.reply)
+      if (result.kind === "ok") {
+        if (result.conversationId) setConversationId(result.conversationId)
+        void refreshList()
+        return applyReply(result.reply, undefined, result.agents)
+      }
       if (result.kind === "error") return showError(result.message)
       setDemo(true)
     }
@@ -440,10 +572,32 @@ export default function AssistantChat() {
     />
   )
 
+  const list = (
+    <ConversationList
+      conversations={conversations}
+      projects={projects}
+      activeId={conversationId}
+      search={search}
+      onSearch={setSearch}
+      loading={listLoading}
+      onNew={newConversation}
+      onOpen={(id) => void openConversation(id)}
+      onRename={(id, title) => void patchConversation(id, { title })}
+      onDelete={(id) => void deleteConversation(id)}
+      onMove={(id, projectId) => void patchConversation(id, { projectId })}
+      onCreateProject={(name) => void createProject(name)}
+      onRenameProject={(id, name) => void renameProject(id, name)}
+      onDeleteProject={(id) => void deleteProject(id)}
+    />
+  )
+
   const panel = (onClose?: () => void) => (
     <CardPanel
       cards={cards}
       feed={feed}
+      messages={messages}
+      me={me}
+      projectName={projects.find((p) => p.id === conversations.find((c) => c.id === conversationId)?.projectId)?.name ?? null}
       onUpdateFeed={updateFeed}
       activeId={activeCardId}
       flashId={flashCardId}
@@ -469,6 +623,9 @@ export default function AssistantChat() {
       </div>
       <h1 className="sr-only">My Kulsan</h1>
       <div className="relative flex min-h-0 flex-1">
+        <aside aria-label="Conversations" className="hidden w-[260px] shrink-0 border-r border-border bg-background lg:flex lg:flex-col">
+          {list}
+        </aside>
         <section className="relative flex min-w-0 flex-1 flex-col bg-muted/20" {...dragHandlers}>
           <Button
             variant="ghost"
@@ -477,8 +634,8 @@ export default function AssistantChat() {
             onClick={togglePanel}
             aria-expanded={panelShown}
             aria-controls="knowledge-cards"
-            aria-label={`${panelShown ? "Hide" : "Show"} knowledge cards${toReview ? `, ${toReview} to review` : ""}`}
-            title="Knowledge cards"
+            aria-label={`${panelShown ? "Hide" : "Show"} the conversation panel${toReview ? `, ${toReview} to review` : ""}`}
+            title="Conversation panel"
           >
             <PanelRight className="h-4 w-4" />
             {toReview > 0 && (
@@ -488,9 +645,18 @@ export default function AssistantChat() {
               </span>
             )}
           </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute left-3 top-3 z-10 h-8 w-8 text-muted-foreground hover:text-foreground lg:hidden"
+            onClick={() => setListOpen(true)}
+            aria-label="Show conversations"
+          >
+            <Menu className="h-4 w-4" />
+          </Button>
           {demo && (
             <span
-              className="absolute left-3 top-3 z-10 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground shadow-xs"
+              className="absolute left-14 top-3 lg:left-3 z-10 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground shadow-xs"
               title="The AI is not connected on this environment: answers come from a local demo."
             >
               Demo mode
@@ -594,16 +760,24 @@ export default function AssistantChat() {
         </section>
 
         {panelOpen && (
-          <aside id="knowledge-cards" aria-label="Knowledge cards" className="hidden w-[320px] shrink-0 border-l border-border bg-background lg:flex lg:flex-col xl:w-[360px]">
+          <aside id="knowledge-cards" aria-label="Conversation panel" className="hidden w-[320px] shrink-0 border-l border-border bg-background lg:flex lg:flex-col xl:w-[360px]">
             {panel()}
           </aside>
         )}
       </div>
 
+      <Sheet open={listOpen && !isDesktop} onOpenChange={setListOpen}>
+        <SheetContent side="left" className="flex w-[min(300px,100vw)] flex-col gap-0 p-0 sm:max-w-[300px]">
+          <SheetTitle className="sr-only">Conversations</SheetTitle>
+          <SheetDescription className="sr-only">Your saved conversations and projects.</SheetDescription>
+          {list}
+        </SheetContent>
+      </Sheet>
+
       <Sheet open={sheetOpen && !isDesktop} onOpenChange={setSheetOpen}>
         <SheetContent side="right" className="flex w-[min(380px,100vw)] flex-col gap-0 p-0 sm:max-w-[380px] [&>button:last-child]:hidden">
-          <SheetTitle className="sr-only">Knowledge cards</SheetTitle>
-          <SheetDescription className="sr-only">Cards My Kulsan proposes from this conversation. Nothing is shared until you validate it.</SheetDescription>
+          <SheetTitle className="sr-only">Conversation panel</SheetTitle>
+          <SheetDescription className="sr-only">Context, agents, sources, rules, memory proposals and actions of this conversation. Nothing is shared until you validate it.</SheetDescription>
           <div id={isDesktop ? undefined : "knowledge-cards"} className="flex min-h-0 flex-1 flex-col">
             {panel(() => setSheetOpen(false))}
           </div>

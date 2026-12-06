@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth"
 import { isOfflineDev } from "@/lib/dev/offline-mode"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { AgentError, askKulsan, llmConfig, routeKulsanQuestion } from "@/lib/kulsan/agent"
+import { agentsUsed, ConversationError, saveExchange } from "@/lib/kulsan/conversations"
 import { getKulsanContext } from "@/lib/kulsan/knowledge"
 import { can } from "@/lib/kulsan/permissions"
 import type { AskMode, LeaderAnswer } from "@/lib/kulsan/types"
@@ -19,6 +20,7 @@ const bodySchema = z.object({
   attachments: z.array(z.string().max(255)).max(10).default([]),
   skill: z.enum(["document-tool", "share-method", "check-quote", "ask-memory"]).optional(),
   mode: z.enum(["employee", "leader", "auto"]).default("employee"),
+  conversationId: z.string().uuid().optional(),
 })
 
 export async function POST(request: Request) {
@@ -36,7 +38,7 @@ export async function POST(request: Request) {
   try {
     const context = await getKulsanContext()
     if (!context.ok) return NextResponse.json({ code: context.code, error: context.error }, { status: context.status })
-    const { mode, ...input } = parsed.data
+    const { mode, conversationId, ...input } = parsed.data
     if (!can(context.ctx, "conversations.create")) {
       return NextResponse.json({ code: "forbidden", error: "Your role cannot use My Kulsan." }, { status: 403 })
     }
@@ -57,11 +59,20 @@ export async function POST(request: Request) {
       routedMode = await routeKulsanQuestion(config, input)
     }
     const answer = await askKulsan(context.ctx, { ...input, mode: routedMode })
+    const agents = agentsUsed(answer, { mode: routedMode, skill: input.skill })
+    let savedId: string | undefined
+    try {
+      savedId = await saveExchange(context.ctx, { conversationId, userText: input.message, answer, agents })
+    } catch (error) {
+      if (error instanceof ConversationError) return NextResponse.json({ code: "conversation_missing", error: error.message }, { status: error.status })
+      console.error("[kulsan] save exchange failed:", error instanceof Error ? error.message : "unknown")
+    }
+    const extra = { agents, conversationId: savedId }
     if (mode === "leader") {
       const leader: LeaderAnswer = { message: answer.message, sources: answer.sources, missingData: answer.missingData ?? [], actions: answer.actions ?? [], harnessVersion: answer.harnessVersion }
-      return NextResponse.json(leader)
+      return NextResponse.json({ ...leader, ...extra })
     }
-    return NextResponse.json(answer)
+    return NextResponse.json({ ...answer, ...extra })
   } catch (error) {
     if (error instanceof AgentError) {
       return NextResponse.json({ code: error.status === 503 ? "not_configured" : "llm_error", error: error.message }, { status: error.status })

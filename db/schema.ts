@@ -2190,3 +2190,44 @@ export const companyRolePermissions = pgTable("company_role_permissions", {
 }))
 
 export type CompanyRolePermission = typeof companyRolePermissions.$inferSelect
+
+// =============================================================================
+// KULSAN - Saved My Kulsan conversations and projects (separate from the support chat tables)
+// =============================================================================
+
+export const kulsanProjects = pgTable("kulsan_projects", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  ownerIdx: index("kulsan_projects_owner_idx").on(table.companyId, table.ownerId),
+}))
+
+export const kulsanConversations = pgTable("kulsan_conversations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  projectId: uuid("project_id").references(() => kulsanProjects.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  userUpdatedIdx: index("kulsan_conversations_user_updated_idx").on(table.companyId, table.userId, table.updatedAt),
+}))
+
+export const kulsanConversationMessages = pgTable("kulsan_conversation_messages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  conversationId: uuid("conversation_id").references(() => kulsanConversations.id, { onDelete: "cascade" }).notNull(),
+  role: text("role").notNull(), // 'user' | 'assistant'
+  content: text("content").notNull(),
+  cards: jsonb("cards"), // Assistant only: sources, panel items, missing data, actions, agents
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  conversationIdx: index("kulsan_conversation_messages_conversation_idx").on(table.conversationId, table.createdAt),
+}))
+
+export type KulsanConversation = typeof kulsanConversations.$inferSelect
+export type KulsanProject = typeof kulsanProjects.$inferSelect
