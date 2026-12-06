@@ -61,7 +61,7 @@ export async function POST(request: Request) {
 
     let routedMode: AskMode = mode === "auto" ? "employee" : mode
     if (mode === "auto" && !input.skill && input.message.trim() && can(context.ctx, "strategy.use") && enabledAgents.has("executive")) {
-      routedMode = await routeKulsanQuestion(config, input)
+      routedMode = await routeKulsanQuestion(config, input, { companyId: context.ctx.companyId, userId: context.ctx.userId })
     }
     const fullAnswer = await askKulsan(context.ctx, { ...input, mode: routedMode })
     const { toolsUsed: _toolsUsed, ...answer } = fullAnswer
