@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     let routedMode: AskMode = mode === "auto" ? "employee" : mode
     let finance = false
     if (mode === "auto" && input.message.trim() && (!input.skill || input.skill === "ask-memory")) {
-      const route = await routeKulsanQuestion(config, input)
+      const route = await routeKulsanQuestion(config, input, { companyId: context.ctx.companyId, userId: context.ctx.userId })
       finance = route.financial
       if (!input.skill && route.strategic && can(context.ctx, "strategy.use") && enabledAgents.has("executive")) routedMode = "leader"
     }

@@ -96,6 +96,16 @@ export default function AssistantChat() {
   const [pending, setPending] = useState(false)
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [skill, setSkill] = useState<Skill | null>(null)
+
+  // Dashboard shortcuts open My Kulsan with a skill selected (?skill=) or a question prefilled (?q=).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const fromSkill = SKILLS.find((s) => s.id === params.get("skill"))
+    const fromQuestion = params.get("q")?.slice(0, 2000)
+    if (fromSkill) setSkill(fromSkill)
+    if (fromQuestion) setInput(fromQuestion)
+    if (fromSkill || fromQuestion) window.history.replaceState(null, "", window.location.pathname)
+  }, [])
   const [cards, setCards] = useState<DraftCard[]>([])
   const [docs, setDocs] = useState<Record<string, ReaderDoc>>({})
   const [reader, setReader] = useState<Reader>(null)

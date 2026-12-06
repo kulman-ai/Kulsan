@@ -90,6 +90,20 @@ export const ODOO_RESOURCES = {
     fields: ["name", "default_code", "list_price", "standard_price"],
     order: "name asc",
   },
+  // Dashboard cash forecast only (not offered to the agent's search): posted customer and vendor
+  // invoices that are not fully paid, with their due date.
+  open_items: {
+    label: "Open invoices",
+    app: "Invoicing",
+    model: "account.move",
+    domain: [
+      ["state", "=", "posted"],
+      ["payment_state", "in", ["not_paid", "partial"]],
+      ["move_type", "in", ["out_invoice", "out_refund", "in_invoice", "in_refund"]],
+    ],
+    fields: ["name", "partner_id", "move_type", "invoice_date_due", "amount_residual_signed"],
+    order: "invoice_date_due asc",
+  },
 } as const
 
 export type OdooResource = keyof typeof ODOO_RESOURCES
@@ -365,6 +379,7 @@ export const ODOO_STATUSES = {
   quotes: ["draft", "sent", "sale", "cancel"],
   invoices: ["posted", "draft", "unpaid", "not_paid", "partial", "paid", "in_payment"],
   products: [],
+  open_items: [],
 } as const satisfies Record<OdooResource, readonly string[]>
 
 const SEARCH_SPEC: Record<OdooResource, { textFields: string[]; statusField?: string; dateField?: string; dateIsDatetime?: boolean; amountFields: string[] }> = {
@@ -372,6 +387,7 @@ const SEARCH_SPEC: Record<OdooResource, { textFields: string[]; statusField?: st
   quotes: { textFields: ["name", "client_order_ref", "partner_id"], statusField: "state", dateField: "date_order", dateIsDatetime: true, amountFields: ["amount_untaxed", "amount_total"] },
   invoices: { textFields: ["name", "partner_id"], statusField: "payment_state", dateField: "invoice_date", amountFields: ["amount_untaxed", "amount_total", "amount_residual"] },
   products: { textFields: ["name", "default_code"], amountFields: [] },
+  open_items: { textFields: ["name", "partner_id"], dateField: "invoice_date_due", amountFields: ["amount_residual_signed"] },
 }
 
 const isoDate = z

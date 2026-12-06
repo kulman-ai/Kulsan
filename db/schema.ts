@@ -2265,3 +2265,26 @@ export const kulsanConversationMessages = pgTable("kulsan_conversation_messages"
 
 export type KulsanConversation = typeof kulsanConversations.$inferSelect
 export type KulsanProject = typeof kulsanProjects.$inferSelect
+
+// =============================================================================
+// KULSAN - LLM consumption of My Kulsan, one row per LiteLLM call (dashboard charts)
+// =============================================================================
+
+/** Tokens and cost come from the LiteLLM response itself (usage + x-litellm-response-cost header). */
+export const kulsanLlmUsage = pgTable("kulsan_llm_usage", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  purpose: text("purpose").notNull(), // 'answer' | 'routing'
+  model: text("model").notNull(),
+  promptTokens: integer("prompt_tokens").default(0).notNull(),
+  completionTokens: integer("completion_tokens").default(0).notNull(),
+  costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }).default(0).notNull(),
+  latencyMs: integer("latency_ms"),
+  ok: boolean("ok").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  companyCreatedIdx: index("kulsan_llm_usage_company_created_idx").on(table.companyId, table.createdAt),
+}))
+
+export type KulsanLlmUsage = typeof kulsanLlmUsage.$inferSelect
