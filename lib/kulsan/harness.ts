@@ -1,5 +1,5 @@
 // Server only: versioned harness rules of a company (RM6, RM7).
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { db } from "@/db"
 import { harnessRules, users } from "@/db/schema"
@@ -119,6 +119,7 @@ async function ownPending(ctx: KulsanContext, id: string) {
 /** RM7: in one transaction, archive the active version of the same key and activate this one with the next version number. */
 export async function approveRule(ctx: KulsanContext, id: string, revision: number) {
   const rule = await ownPending(ctx, id)
+  if (rule.proposedBy === ctx.userId) throw new HarnessError(403, "You cannot approve a rule you proposed.")
   try {
     return await db.transaction(async (tx) => {
       const now = new Date()
@@ -133,7 +134,7 @@ export async function approveRule(ctx: KulsanContext, id: string, revision: numb
       const [activated] = await tx
         .update(harnessRules)
         .set({ status: "active", version: Number(last) + 1, approvedBy: ctx.userId, approvedAt: now })
-        .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.status, "pending"), eq(harnessRules.revision, revision)))
+        .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.status, "pending"), eq(harnessRules.revision, revision), ne(harnessRules.proposedBy, ctx.userId)))
         .returning({ id: harnessRules.id, version: harnessRules.version, key: harnessRules.key, label: harnessRules.label, value: harnessRules.value, unit: harnessRules.unit })
       if (!activated) throw new HarnessError(409, "This rule changed, reload it.")
       return activated
