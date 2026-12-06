@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { oauthConnections, users } from "@/db/schema"
 import { decrypt, encrypt } from "@/lib/email/utils/encryption"
+import { loadAccess } from "@/lib/kulsan/access"
 import type { OdooSession } from "./odoo"
 
 type NamedOdooSession = OdooSession & { name: string; company: string | null }
@@ -68,10 +69,11 @@ export async function replaceOdooConnection(userId: string, expectedHost: string
 }
 
 // The Odoo instance belongs to the company: a member without their own connection uses the one
-// a colleague connected (read-only), so the whole team sees the same data.
+// a colleague connected, if their role grants integrations.view. The client only exposes search_read/search_count on whitelisted models.
 async function companyOdooRow(userId: string) {
-  const me = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { companyId: true } })
-  if (!me?.companyId) return undefined
+  const me = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { companyId: true, isActive: true } })
+  if (!me?.companyId || !me.isActive) return undefined
+  if (!(await loadAccess(userId, me.companyId)).permissions.has("integrations.view")) return undefined
   const [row] = await db
     .select({ connection: oauthConnections })
     .from(oauthConnections)
