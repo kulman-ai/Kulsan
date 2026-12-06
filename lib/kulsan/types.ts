@@ -19,6 +19,10 @@ export interface KnownItem {
   team: string | null
   sourceRef: string | null
   validatedAt: string | null
+  category?: string
+  visibility?: string
+  version?: number
+  archived?: boolean
 }
 
 export type AskPanelItem =
