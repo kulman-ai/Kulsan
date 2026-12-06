@@ -119,7 +119,7 @@ echo ""
 # DATABASE_URL
 echo "1️⃣  DATABASE_URL"
 add_env_var "DATABASE_URL" \
-  "postgresql://neondb_owner:npg_cRzIrOmJwo38@ep-calm-lab-agkv7stu-pooler.c-2.eu-central-1.aws.neon.tech/neondb?sslmode=require" \
+  "$DATABASE_URL" \
   "preview"
 
 # NEXTAUTH_SECRET

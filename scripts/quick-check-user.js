@@ -3,7 +3,8 @@
  */
 const { neon } = require('@neondatabase/serverless');
 
-const DATABASE_URL = 'postgresql://neondb_owner:npg_cRzIrOmJwo38@ep-calm-lab-agkv7stu-pooler.c-2.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require';
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error('Set DATABASE_URL to run this script.');
 
 async function checkUser() {
   try {

@@ -35,10 +35,6 @@
     "test:content-hub-article": "tsx scripts/test-content-hub-article.ts"
   },
   "pnpm": {
-    "overrides": {
-      "react-native": "npm:empty-npm-package@1.0.0",
-      "@vercel/postgres": "npm:empty-npm-package@1.0.0"
-    },
     "peerDependencyRules": {
       "ignoreMissing": [
         "react-native",
@@ -96,8 +92,8 @@
     "@lexical/utils": "^0.46.0",
     "@neondatabase/serverless": "latest",
     "@opentelemetry/api": "latest",
-    "@payloadcms/live-preview-react": "^3.85.2",
-    "@payloadcms/richtext-lexical": "^3.85.2",
+    "@payloadcms/live-preview-react": "^3.94.2",
+    "@payloadcms/richtext-lexical": "^3.94.2",
     "@puckeditor/core": "^0.22.0",
     "@radix-ui/react-accordion": "1.2.16",
     "@radix-ui/react-alert-dialog": "1.1.19",
@@ -152,7 +148,7 @@
     "lago-javascript-client": "^1.49.0",
     "lexical": "^0.46.0",
     "lucide-react": "^0.454.0",
-    "next": "16.3.6",
+    "next": "16.4.6",
     "next-themes": "latest",
     "pg": "^8.22.0",
     "preline": "^4.2.0",
@@ -181,7 +177,7 @@
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9.39.5",
-    "eslint-config-next": "16.3.6",
+    "eslint-config-next": "16.4.6",
     "postcss": "^8.5.16",
     "tailwindcss": "^4.3.2",
     "tsx": "^4.23.0",

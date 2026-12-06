@@ -29,7 +29,7 @@ echo ""
 
 # DATABASE_URL
 echo "1️⃣  Configuration de DATABASE_URL..."
-echo "postgresql://neondb_owner:npg_cRzIrOmJwo38@ep-calm-lab-agkv7stu-pooler.c-2.eu-central-1.aws.neon.tech/neondb?sslmode=require" | \
+echo "$DATABASE_URL" | \
   vercel env add DATABASE_URL production preview development
 
 # NEXTAUTH_SECRET

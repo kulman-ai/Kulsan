@@ -545,7 +545,7 @@ curl -X POST https://[votre-domaine]/api/admin/stripe/sync-products \
 🔴 **Le fichier `.env` contient des credentials sensibles!**
 
 ```env
-DATABASE_URL='postgresql://neondb_owner:npg_cRzIrOmJwo38@ep-calm-lab-agkv7stu-pooler...'
+DATABASE_URL='postgresql://USER:PASSWORD@HOST/DB?sslmode=require'
 NEXTAUTH_SECRET='supersecretkeythatisatleast32characterslong'
 ```
 
