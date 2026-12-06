@@ -1,10 +1,10 @@
 "use client"
 
 import { useId, useState } from "react"
-import { Check, ExternalLink, Pencil, Sparkles, Users, X } from "lucide-react"
+import { Check, Download, ExternalLink, Pencil, Sparkles, Users, X } from "lucide-react"
 import { formatDate } from "@/components/harness/shared"
 import { Button } from "@/components/ui/button"
-import { CATEGORY_LABELS, VISIBILITY_LABELS, type KnowledgeCategory, type KnowledgeVisibility } from "@/lib/kulsan/knowledge-meta"
+import { CATEGORY_LABELS, VISIBILITY_LABELS, parseLocalDocument, type KnowledgeCategory, type KnowledgeVisibility } from "@/lib/kulsan/knowledge-meta"
 import type { KnownItem, ReaderDoc, RuleDoc } from "@/lib/kulsan/types"
 import { cn } from "@/lib/utils"
 import { KIND_LABELS } from "./api"
@@ -12,6 +12,47 @@ import type { CardField, DraftCard } from "./types"
 
 const PDF_URL = /^https:\/\/\S+\.pdf(?:[?#]\S*)?$/i
 const MAX_DIFF_WORDS = 400
+
+/** Card text of a spreadsheet: free lines, then rows written "a | b | c" (first row = header). */
+function SheetTable({ text, sheet }: { text: string; sheet: string | null }) {
+  const intro: string[] = []
+  const rows: string[][] = []
+  for (const line of text.split("\n")) {
+    if (line.includes(" | ")) rows.push(line.split(" | "))
+    else if (rows.length === 0 && line.trim()) intro.push(line)
+  }
+  const [head, ...body] = rows
+  return (
+    <div className="space-y-2">
+      {sheet && <p className="text-xs font-medium text-muted-foreground">Sheet: {sheet}</p>}
+      {intro.length > 0 && <p className="whitespace-pre-wrap text-sm leading-6">{intro.join("\n")}</p>}
+      {head && (
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-max text-left text-xs">
+            <thead className="bg-muted/60">
+              <tr>{head.map((h, i) => <th key={i} scope="col" className="px-2 py-1.5 font-medium">{h}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {body.map((row, r) => (
+                <tr key={r}>{row.map((cell, c) => <td key={c} className="px-2 py-1.5 align-top">{cell}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function sheetName(fragment: string) {
+  const raw = /(?:^|&)sheet=([^&]+)/.exec(fragment)?.[1]
+  if (!raw) return null
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -55,6 +96,8 @@ function KnowledgeView({ item, diffAgainst }: { item: KnownItem; diffAgainst?: K
     KIND_LABELS[item.kind],
   ].filter(Boolean)
   const changed = diffAgainst ? changedWords(words(content), words(diffAgainst.content ?? diffAgainst.excerpt)) : null
+  const local = parseLocalDocument(item.sourceRef)
+  const asSheet = local?.type === "xlsx" && !diffAgainst
   return (
     <div className="space-y-3">
       <h3 className="text-base font-semibold leading-snug">{item.title}</h3>
@@ -69,23 +112,35 @@ function KnowledgeView({ item, diffAgainst }: { item: KnownItem; diffAgainst?: K
         {[item.author, item.team].filter(Boolean).join(" · ")}
         {item.validatedAt && <> · <time dateTime={item.validatedAt}>{formatDate(item.validatedAt)}</time></>}
       </p>
-      <p className="whitespace-pre-wrap text-sm leading-6">
-        {changed
-          ? words(content).map((w, i) => (
-              <span key={i}>
-                {changed.has(i) ? <mark className="rounded bg-orange-200/70 px-0.5 text-inherit dark:bg-orange-500/30">{w}</mark> : w}{" "}
-              </span>
-            ))
-          : content}
-      </p>
+      {asSheet && local ? (
+        <SheetTable text={content} sheet={sheetName(local.fragment)} />
+      ) : (
+        <p className="whitespace-pre-wrap text-sm leading-6">
+          {changed
+            ? words(content).map((w, i) => (
+                <span key={i}>
+                  {changed.has(i) ? <mark className="rounded bg-orange-200/70 px-0.5 text-inherit dark:bg-orange-500/30">{w}</mark> : w}{" "}
+                </span>
+              ))
+            : content}
+        </p>
+      )}
       {item.sourceRef &&
-        (PDF_URL.test(item.sourceRef) ? (
+        (asSheet && local ? (
+          <a href={local.url} download className="inline-flex items-center gap-1 text-xs font-medium text-foreground/80 hover:text-foreground">
+            Download Excel file <Download className="h-3 w-3" aria-hidden />
+          </a>
+        ) : PDF_URL.test(item.sourceRef) || local?.type === "pdf" ? (
           <div className="space-y-1.5">
             <iframe src={item.sourceRef} title={`${item.title}, PDF`} className="h-96 w-full rounded-lg border border-border" />
-            <a href={item.sourceRef} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-foreground/80 hover:text-foreground">
+            <a href={local?.url ?? item.sourceRef} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-foreground/80 hover:text-foreground">
               Open the PDF <ExternalLink className="h-3 w-3" aria-hidden />
             </a>
           </div>
+        ) : /^https:\/\/\S+$/.test(item.sourceRef) ? (
+          <a href={item.sourceRef} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 break-all text-xs font-medium text-foreground/80 hover:text-foreground">
+            Source: {item.sourceRef} <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
+          </a>
         ) : (
           <p className="text-xs text-muted-foreground">Source: {item.sourceRef}</p>
         ))}

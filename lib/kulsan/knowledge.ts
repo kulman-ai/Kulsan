@@ -1,5 +1,5 @@
 // Server only: company knowledge memory of My Kulsan.
-import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm"
+import { and, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm"
 import { db } from "@/db"
 import { knowledgeItemVersions, knowledgeItems, users } from "@/db/schema"
 import { getCurrentUser } from "@/lib/auth"
@@ -275,6 +275,24 @@ export async function getVisibleItems(ctx: KulsanContext, ids: string[]): Promis
     .innerJoin(users, eq(users.id, knowledgeItems.authorId))
     .where(and(inArray(knowledgeItems.id, ids), eq(knowledgeItems.companyId, ctx.companyId), eq(knowledgeItems.status, "validated"), eq(knowledgeItems.archived, false), visibleTo(ctx)))
   return new Map(rows.map((r) => [r.id, toRetrieved(r)]))
+}
+
+/** Serving a document file follows the cards: the caller needs to see a validated, non-archived card whose sourceRef points at it. */
+export async function canReadDocument(ctx: KulsanContext, documentUrl: string): Promise<boolean> {
+  if (!can(ctx, "brain.view")) return false
+  const [row] = await db
+    .select({ id: knowledgeItems.id })
+    .from(knowledgeItems)
+    .innerJoin(users, eq(users.id, knowledgeItems.authorId))
+    .where(and(
+      eq(knowledgeItems.companyId, ctx.companyId),
+      eq(knowledgeItems.status, "validated"),
+      eq(knowledgeItems.archived, false),
+      visibleTo(ctx),
+      or(eq(knowledgeItems.sourceRef, documentUrl), like(knowledgeItems.sourceRef, `${documentUrl}#%`)),
+    ))
+    .limit(1)
+  return Boolean(row)
 }
 
 /** RM3: only validated, non-archived items of the caller's own company that the caller may see. */

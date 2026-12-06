@@ -43,3 +43,12 @@ export interface ContributionView {
   createdAt: string
   validatedAt: string | null
 }
+
+const LOCAL_DOCUMENT = /^(\/demo-docs\/|\/api\/kulsan\/documents\/)([a-z0-9][a-z0-9-]*\.(pdf|xlsx))(?:#(\S*))?$/
+
+/** A same-origin demo document (public file or authenticated route), or null for any other sourceRef. */
+export function parseLocalDocument(sourceRef: string | null | undefined): { url: string; type: "pdf" | "xlsx"; fragment: string } | null {
+  const match = sourceRef ? LOCAL_DOCUMENT.exec(sourceRef) : null
+  if (!match) return null
+  return { url: match[1] + match[2], type: match[3] as "pdf" | "xlsx", fragment: match[4] ?? "" }
+}
