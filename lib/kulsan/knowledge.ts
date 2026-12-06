@@ -223,7 +223,8 @@ async function searchValidated(ctx: KulsanContext, filters: MemoryFilters, limit
     .from(knowledgeItems)
     .innerJoin(users, eq(users.id, knowledgeItems.authorId))
     .where(where)
-    .orderBy(desc(score), desc(knowledgeItems.validatedAt))
+    // A bare constant in ORDER BY is read by Postgres as a column position, so order by score only when searching.
+    .orderBy(...(terms.length ? [desc(score)] : []), desc(knowledgeItems.validatedAt))
     .limit(Math.min(Math.max(limit, 1), 50))
 
   return rows.map(toRetrieved)
