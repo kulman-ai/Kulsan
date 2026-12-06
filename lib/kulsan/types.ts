@@ -19,44 +19,58 @@ export interface KnownItem {
   team: string | null
   sourceRef: string | null
   validatedAt: string | null
+  /** Full text; `excerpt` is the shortened version sent to the model. */
+  content?: string
   category?: string
   visibility?: string
   version?: number
   archived?: boolean
 }
 
+/** Items shown under the assistant message that produced them. */
 export type AskPanelItem =
   | { type: "proposal"; knowledgeId: string; title: string; content: string; kind: string; reason: string | null }
-  | { type: "known"; item: KnownItem }
-  | { type: "rule"; key: string; version: number; rule: RuleSnapshot }
-  | { type: "quote"; amount: number; cost: number; margin: number; threshold: number; admissible: boolean }
-  | { type: "contradiction"; topic: string; sides: [KnownItem, KnownItem] }
   | { type: "handover"; tool: string }
-  | { type: "odoo"; key: string; resource: string; label: string; rows: OdooCardRow[]; count: number; totals: OdooCardTotal[]; totalsComplete: boolean }
 
-/** Active harness rule as shown on the panel card. */
-export interface RuleSnapshot {
+/** Active harness rule as the document reader shows it. */
+export interface RuleDoc {
   label: string
   value: number
+  unit: string
   version: number
   approvedBy: string | null
   approvedAt: string | null
+  proposedBy: string | null
+  justification: string
   previous: { value: number; version: number } | null
 }
 
-/** Read-only row of the "From your Odoo" card: already reduced to what the card shows. */
-export interface OdooCardRow {
-  name: string
-  /** Partner for quotes and invoices, city or reference otherwise. */
-  detail: string | null
-  amount: number | null
-  status: string | null
+/** A document an agent really read, kept so the reader can reopen it. `id` is shared with trace refs and sources. */
+export type ReaderDoc =
+  | { type: "knowledge"; id: string; item: KnownItem }
+  | { type: "rule"; id: string; rule: RuleDoc }
+  | { type: "sheet"; id: string; title: string; subtitle: string | null; fields: { label: string; value: string }[] }
+  | { type: "contradiction"; id: string; topic: string; sides: [KnownItem, KnownItem] }
+
+export interface TraceRef {
+  /** Id of a ReaderDoc. */
+  id: string
+  kind: ReaderDoc["type"]
+  label: string
 }
 
-export interface OdooCardTotal {
-  label: string
-  amount: number
-  currency: string | null
+/** One real tool call of the agent loop. */
+export interface TraceStep {
+  agentId: string
+  agent: string
+  tool: string
+  /** Short human summary of the input. */
+  input: string
+  /** Short human summary of the result. */
+  result: string
+  refs: TraceRef[]
+  durationMs: number
+  failed?: boolean
 }
 
 export interface AskResponse {
@@ -66,6 +80,8 @@ export interface AskResponse {
   missingData?: string[]
   actions?: string[]
   harnessVersion: string
+  trace: TraceStep[]
+  docs: ReaderDoc[]
   /** Capabilities that took part in this answer. */
   agents?: string[]
   /** Saved conversation this exchange belongs to. */
@@ -88,6 +104,8 @@ export interface LeaderAnswer {
   missingData: string[]
   actions: string[]
   harnessVersion: string
+  trace: TraceStep[]
+  docs: ReaderDoc[]
 }
 
 export interface ConversationSummary {
@@ -111,6 +129,8 @@ export interface StoredAnswer {
   actions?: string[]
   harnessVersion: string
   agents?: string[]
+  trace?: TraceStep[]
+  docs?: ReaderDoc[]
 }
 
 export interface StoredMessage {

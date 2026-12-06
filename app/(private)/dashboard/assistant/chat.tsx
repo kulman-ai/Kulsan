@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
-import { ArrowDown, Menu, PanelRight, Upload } from "lucide-react"
+import { ArrowDown, PanelLeft, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { usePageTitle } from "@/hooks/use-page-title"
@@ -9,18 +9,17 @@ import { useUser } from "@/lib/contexts/user-context"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
 import { ImpersonationBanner } from "@/components/admin/impersonation-banner"
-import { CardPanel } from "@/components/assistant/card-panel"
 import { Composer } from "@/components/assistant/composer"
+import { ReaderPanel } from "@/components/assistant/reader"
 import { AssistantMessage, BrandMark, UserMessage } from "@/components/assistant/message"
 import { SKILLS, think, type Reply } from "@/components/assistant/mock-brain"
 import { askKulsan, conversationsApi, knowledgeApi, replyFromStored } from "@/components/assistant/api"
 import { ConversationList } from "@/components/assistant/conversation-list"
-import type { ChatContextInfo, ConversationDetail, ConversationSummary, ProjectSummary } from "@/lib/kulsan/types"
-import type { Attachment, CardField, DraftCard, FeedItem, Message, Skill, Source } from "@/components/assistant/types"
+import type { ConversationDetail, ConversationSummary, ProjectSummary, ReaderDoc } from "@/lib/kulsan/types"
+import type { Attachment, CardField, DraftCard, Message, Skill } from "@/components/assistant/types"
 
 const MAX_FILES = 10
 const MAX_FILE_SIZE = 10 * 1024 * 1024
-const PANEL_KEY = "kulsan:cards-panel"
 
 const SUGGESTIONS: { skill: Skill["id"]; prompt: string }[] = [
   { skill: "check-quote", prompt: "Check this quote: 1000 € excl. tax, 670 € direct cost" },
@@ -44,30 +43,6 @@ function useFitHeight() {
   return { ref, height }
 }
 
-// Panel open state lives in localStorage; useSyncExternalStore avoids a hydration mismatch.
-const panelListeners = new Set<() => void>()
-function subscribePanel(cb: () => void) {
-  panelListeners.add(cb)
-  window.addEventListener("storage", cb)
-  return () => {
-    panelListeners.delete(cb)
-    window.removeEventListener("storage", cb)
-  }
-}
-function readPanel() {
-  try {
-    return localStorage.getItem(PANEL_KEY) !== "closed"
-  } catch {
-    return true
-  }
-}
-function writePanel(open: boolean) {
-  try {
-    localStorage.setItem(PANEL_KEY, open ? "open" : "closed")
-  } catch {}
-  panelListeners.forEach((l) => l())
-}
-
 function subscribeDesktop(cb: () => void) {
   const mq = window.matchMedia("(min-width: 1024px)")
   mq.addEventListener("change", cb)
@@ -83,12 +58,11 @@ function greetingNow() {
 // Module-level so the React compiler does not treat reply handlers as render code.
 const now = () => Date.now()
 
-/** Rebuilds the messages, cards and feed of a saved conversation from what the agent returned. */
+/** Rebuilds the messages, proposals and documents of a saved conversation from what the agent returned. */
 function restore(detail: ConversationDetail) {
   const messages: Message[] = []
   const cards: DraftCard[] = []
-  const feed: FeedItem[] = []
-  const known = new Set<string>()
+  const docs: Record<string, ReaderDoc> = {}
   for (const m of detail.messages) {
     if (m.role === "user") {
       messages.push({ id: m.id, role: "user", text: m.content, shown: m.content.length })
@@ -96,25 +70,18 @@ function restore(detail: ConversationDetail) {
     }
     const stored = m.cards && { ...m.cards, panel: m.cards.panel.filter((p) => p.type !== "proposal" || detail.proposalStatus[p.knowledgeId]) }
     const reply: Reply = stored ? replyFromStored(m.content, stored) : { text: m.content }
-    const feedIds: string[] = []
-    for (const draft of reply.feed ?? []) {
-      if (known.has(draft.key)) continue
-      known.add(draft.key)
-      const id = crypto.randomUUID()
-      feed.push({ ...draft, id, createdAt: 0 })
-      feedIds.push(id)
-    }
+    for (const doc of reply.docs ?? []) docs[doc.id] = doc
     let cardId: string | undefined
     if (reply.newCard && reply.newCardId) {
       cardId = reply.newCardId
       cards.push({ ...reply.newCard, id: cardId, status: detail.proposalStatus[cardId] === "validated" ? "shared" : "proposed" })
     }
-    messages.push({ id: m.id, role: "assistant", text: m.content, shown: m.content.length, sources: reply.sources, diagnostic: reply.diagnostic, agents: stored?.agents, cardId, feedIds })
+    messages.push({ id: m.id, role: "assistant", text: m.content, shown: m.content.length, sources: reply.sources, diagnostic: reply.diagnostic, agents: stored?.agents, trace: reply.trace, handover: reply.handover, cardId })
   }
-  return { messages, cards, feed }
+  return { messages, cards, docs }
 }
 
-const sameSource = (a: Source, b: Source) => a.id === b.id && a.title === b.title && a.kind === b.kind
+type Reader = { type: "doc"; id: string } | { type: "card"; id: string; edit: boolean } | null
 
 export default function AssistantChat() {
   usePageTitle("My Kulsan")
@@ -122,7 +89,6 @@ export default function AssistantChat() {
   const { user } = useUser()
   const firstName = user?.firstName?.trim() || null
   const greeting = useSyncExternalStore(noopSubscribe, greetingNow, () => null)
-  const panelOpen = useSyncExternalStore(subscribePanel, readPanel, () => true)
   const isDesktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia("(min-width: 1024px)").matches, () => false)
 
   const [messages, setMessages] = useState<Message[]>([])
@@ -132,14 +98,9 @@ export default function AssistantChat() {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [skill, setSkill] = useState<Skill | null>(null)
   const [cards, setCards] = useState<DraftCard[]>([])
-  const [feed, setFeed] = useState<FeedItem[]>([])
-  const [activeCardId, setActiveCardId] = useState<string | null>(null)
-  const [flashCardId, setFlashCardId] = useState<string | null>(null)
-  const [leavingId, setLeavingId] = useState<string | null>(null)
-  const [sharedId, setSharedId] = useState<string | null>(null)
+  const [docs, setDocs] = useState<Record<string, ReaderDoc>>({})
+  const [reader, setReader] = useState<Reader>(null)
   const [ignored, setIgnored] = useState<{ card: DraftCard; index: number } | null>(null)
-  const [badgePulse, setBadgePulse] = useState(false)
-  const [sheetOpen, setSheetOpen] = useState(false)
   const [highlighted, setHighlighted] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
   const [atBottom, setAtBottom] = useState(true)
@@ -148,7 +109,6 @@ export default function AssistantChat() {
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
   const [projects, setProjects] = useState<ProjectSummary[]>([])
-  const [me, setMe] = useState<ChatContextInfo | null>(null)
   const [search, setSearch] = useState("")
   const [listLoading, setListLoading] = useState(true)
   const [listOpen, setListOpen] = useState(false)
@@ -185,7 +145,6 @@ export default function AssistantChat() {
     if (data) {
       setConversations(data.conversations)
       setProjects(data.projects)
-      setMe(data.me)
     }
     setListLoading(false)
   }
@@ -203,9 +162,9 @@ export default function AssistantChat() {
     if (undoTimer.current) clearTimeout(undoTimer.current)
     setMessages([])
     setCards([])
-    setFeed([])
+    setDocs({})
+    setReader(null)
     setIgnored(null)
-    setActiveCardId(null)
     setInput("")
     setAttachments([])
     setSkill(null)
@@ -215,21 +174,21 @@ export default function AssistantChat() {
     if (busy) return notify.error("Wait for the answer to finish.")
     resetChat()
     setConversationId(null)
-    setListOpen(false)
+    if (!isDesktop) setListOpen(false)
   }
 
   const openConversation = async (id: string) => {
     if (busy) return notify.error("Wait for the answer to finish.")
-    if (id === conversationId) return setListOpen(false)
+    if (id === conversationId) return !isDesktop && setListOpen(false)
     const { data, error } = await conversationsApi.get(id)
     if (!data) return notify.error(error ?? "This conversation could not be opened.")
     resetChat()
     const restored = restore(data)
     setMessages(restored.messages)
     setCards(restored.cards)
-    setFeed(restored.feed)
+    setDocs(restored.docs)
     setConversationId(id)
-    setListOpen(false)
+    if (!isDesktop) setListOpen(false)
     stickRef.current = true
   }
 
@@ -323,38 +282,11 @@ export default function AssistantChat() {
     },
   }
 
-  // ─── Cards panel ───────────────────────────────────────────────────────────
+  // ─── Reader and proposals ──────────────────────────────────────────────────
 
-  const togglePanel = () => {
-    if (isDesktop) writePanel(!panelOpen)
-    else setSheetOpen((o) => !o)
-  }
-
-  const highlightCard = (id: string) => {
-    setActiveCardId(id)
-    setFlashCardId(id)
-    setTimeout(() => setFlashCardId((f) => (f === id ? null : f)), 1600)
-  }
-
-  const revealCard = (id: string) => {
-    highlightCard(id)
-    if (isDesktop) {
-      if (!panelOpen) writePanel(true)
-    } else {
-      setSheetOpen(true)
-    }
-  }
-
-  // A new proposal opens the panel on desktop; on mobile the Sheet would cover the chat, so the badge pulses instead.
-  const announceCard = (id: string, pulse = true) => {
-    highlightCard(id)
-    if (isDesktop) {
-      if (!panelOpen) writePanel(true)
-    } else if (pulse) {
-      setBadgePulse(true)
-      setTimeout(() => setBadgePulse(false), 3000)
-    }
-  }
+  const openDoc = (id: string) => setReader({ type: "doc", id })
+  const openCard = (id: string, edit: boolean) => setReader({ type: "card", id, edit })
+  const closeReader = () => setReader(null)
 
   const validateCard = async (id: string) => {
     if (cards.find((c) => c.id === id)?.remote) {
@@ -365,8 +297,6 @@ export default function AssistantChat() {
       if (error) return notify.error(error)
     }
     setCards((prev) => prev.map((c) => (c.id === id ? { ...c, status: "shared" } : c)))
-    setSharedId(id)
-    setTimeout(() => setSharedId((s) => (s === id ? null : s)), 2000)
   }
 
   const flushDelete = () => {
@@ -379,13 +309,8 @@ export default function AssistantChat() {
     const index = cards.findIndex((c) => c.id === id)
     if (index < 0) return
     const card = cards[index]
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    setLeavingId(id)
-    setTimeout(() => {
-      setCards((prev) => prev.filter((c) => c.id !== id))
-      setLeavingId((l) => (l === id ? null : l))
-      setActiveCardId((a) => (a === id ? null : a))
-    }, reduce ? 0 : 200)
+    setCards((prev) => prev.filter((c) => c.id !== id))
+    setReader((r) => (r?.type === "card" && r.id === id ? null : r))
     setIgnored({ card, index })
     if (undoTimer.current) clearTimeout(undoTimer.current)
     flushDelete()
@@ -403,7 +328,6 @@ export default function AssistantChat() {
     const { card, index } = ignored
     setCards((prev) => (prev.some((c) => c.id === card.id) ? prev : [...prev.slice(0, index), card, ...prev.slice(index)]))
     setIgnored(null)
-    highlightCard(card.id)
   }
 
   const editCard = async (id: string, patch: { title: string; fields: CardField[] }) => {
@@ -412,10 +336,6 @@ export default function AssistantChat() {
       if (error) return notify.error(error)
     }
     setCards((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)))
-  }
-
-  const updateFeed = (id: string, patch: { flagged?: boolean; backup?: string }) => {
-    setFeed((prev) => prev.map((f) => (f.id === id ? ({ ...f, ...patch } as FeedItem) : f)))
   }
 
   // ─── Conversation ──────────────────────────────────────────────────────────
@@ -447,14 +367,7 @@ export default function AssistantChat() {
     const id = crypto.randomUUID()
     let cardId: string | undefined
 
-    const known = new Set(feed.map((f) => f.key))
-    const added: FeedItem[] = []
-    for (const draft of reply.feed ?? []) {
-      if (known.has(draft.key)) continue
-      known.add(draft.key)
-      added.push({ ...draft, id: crypto.randomUUID(), createdAt: now() })
-    }
-    if (added.length > 0) setFeed((prev) => [...prev, ...added])
+    if (reply.docs?.length) setDocs((prev) => ({ ...prev, ...Object.fromEntries(reply.docs!.map((d) => [d.id, d])) }))
 
     if (reply.completeCard && drafting) {
       cardId = drafting.id
@@ -463,13 +376,10 @@ export default function AssistantChat() {
       cardId = reply.newCardId ?? crypto.randomUUID()
       const card = { ...reply.newCard, id: cardId, createdAt: now() }
       setCards((prev) => [...prev, card])
-      announceCard(cardId)
-    } else if (added.length > 0) {
-      announceCard(added[0].id, false)
     }
 
     setPending(false)
-    setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, diagnostic: reply.diagnostic, followUp: reply.followUp, agents, cardId, feedIds: added.map((f) => f.id) }])
+    setMessages((prev) => [...prev, { id, role: "assistant", text: reply.text, shown: 0, sources: reply.sources, diagnostic: reply.diagnostic, followUp: reply.followUp, agents, trace: reply.trace, docIds: reply.trace ? undefined : reply.docs?.map((d) => d.id), handover: reply.handover, cardId }])
     stream(id, reply.text.length)
   }
 
@@ -534,12 +444,10 @@ export default function AssistantChat() {
   const cite = (id: number, message: Message) => {
     setHighlighted(id)
     setTimeout(() => setHighlighted((h) => (h === id ? null : h)), 1600)
-    const source = message.sources?.find((s) => s.id === id)
-    if (!source) return
-    const item = feed.findLast((f) => (source.kind === "rule" ? f.type === "rule" : source.kind === "odoo" ? f.type === "odoo" && source.title.startsWith(`Odoo · ${f.label}`) : f.type === "known" && f.card.title === source.title))
-    const card = cards.findLast((c) => c.sources.some((s) => sameSource(s, source)))
-    const target = item?.id ?? card?.id
-    if (target) revealCard(target)
+    const docId = message.sources?.find((s) => s.id === id)?.docId
+    // An Odoo source is one search: its first record opens in the reader.
+    const target = docId && [docId, `${docId}#0`].find((d) => docs[d])
+    if (target) openDoc(target)
   }
 
   const pickSuggestion = (s: (typeof SUGGESTIONS)[number]) => {
@@ -549,9 +457,10 @@ export default function AssistantChat() {
   }
 
   const empty = messages.length === 0 && !pending
-  const toReview = cards.filter((c) => c.status === "proposed").length
   const lastAssistantId = messages.findLast((m) => m.role === "assistant")?.id
-  const panelShown = isDesktop ? panelOpen : sheetOpen
+  const readerCard = reader?.type === "card" ? (cards.find((c) => c.id === reader.id) ?? null) : null
+  const readerDoc = reader?.type === "doc" ? (docs[reader.id] ?? null) : null
+  const readerOpen = readerCard !== null || readerDoc !== null
 
   const composer = (docked: boolean) => (
     <Composer
@@ -591,24 +500,15 @@ export default function AssistantChat() {
     />
   )
 
-  const panel = (onClose?: () => void) => (
-    <CardPanel
-      cards={cards}
-      feed={feed}
-      messages={messages}
-      me={me}
-      projectName={projects.find((p) => p.id === conversations.find((c) => c.id === conversationId)?.projectId)?.name ?? null}
-      onUpdateFeed={updateFeed}
-      activeId={activeCardId}
-      flashId={flashCardId}
-      leavingId={leavingId}
-      sharedId={sharedId}
-      undoTitle={ignored?.card.title ?? null}
+  const readerPanel = (
+    <ReaderPanel
+      doc={readerDoc}
+      card={readerCard}
+      startEditing={reader?.type === "card" && reader.edit}
+      onClose={closeReader}
       onValidate={validateCard}
       onIgnore={ignoreCard}
       onEdit={editCard}
-      onUndo={undoIgnore}
-      onClose={onClose}
     />
   )
 
@@ -623,40 +523,25 @@ export default function AssistantChat() {
       </div>
       <h1 className="sr-only">My Kulsan</h1>
       <div className="relative flex min-h-0 flex-1">
-        <aside aria-label="Conversations" className="hidden w-[260px] shrink-0 border-r border-border bg-background lg:flex lg:flex-col">
-          {list}
-        </aside>
+        {listOpen && isDesktop && (
+          <aside aria-label="Conversations" className="flex w-[260px] shrink-0 flex-col border-r border-border bg-background">
+            {list}
+          </aside>
+        )}
         <section className="relative flex min-w-0 flex-1 flex-col bg-muted/20" {...dragHandlers}>
           <Button
             variant="ghost"
             size="icon"
-            className={cn("absolute right-3 top-3 z-10 h-8 w-8 text-muted-foreground hover:text-foreground", panelShown && "bg-muted text-foreground")}
-            onClick={togglePanel}
-            aria-expanded={panelShown}
-            aria-controls="knowledge-cards"
-            aria-label={`${panelShown ? "Hide" : "Show"} the conversation panel${toReview ? `, ${toReview} to review` : ""}`}
-            title="Conversation panel"
+            className={cn("absolute left-3 top-3 z-10 h-8 w-8 text-muted-foreground hover:text-foreground", listOpen && "bg-muted text-foreground")}
+            onClick={() => setListOpen((o) => !o)}
+            aria-expanded={listOpen}
+            aria-label={listOpen ? "Hide conversations" : "Show conversations"}
           >
-            <PanelRight className="h-4 w-4" />
-            {toReview > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground" aria-hidden>
-                {badgePulse && <span className="absolute inset-0 animate-ping rounded-full bg-primary/60 motion-reduce:hidden" />}
-                <span className="relative">{toReview}</span>
-              </span>
-            )}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="absolute left-3 top-3 z-10 h-8 w-8 text-muted-foreground hover:text-foreground lg:hidden"
-            onClick={() => setListOpen(true)}
-            aria-label="Show conversations"
-          >
-            <Menu className="h-4 w-4" />
+            <PanelLeft className="h-4 w-4" />
           </Button>
           {demo && (
             <span
-              className="absolute left-14 top-3 lg:left-3 z-10 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground shadow-xs"
+              className="absolute left-14 top-3 z-10 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground shadow-xs"
               title="The AI is not connected on this environment: answers come from a local demo."
             >
               Demo mode
@@ -719,11 +604,14 @@ export default function AssistantChat() {
                           isLast={m.id === lastAssistantId}
                           highlighted={highlighted}
                           onCite={(id) => cite(id, m)}
-                          cardTitle={cards.find((c) => c.id === m.cardId)?.title}
-                          cardShared={cards.find((c) => c.id === m.cardId)?.status === "shared"}
-                          feedCount={m.feedIds?.filter((f) => feed.some((x) => x.id === f)).length}
-                          onOpenFeed={m.feedIds?.length ? () => revealCard(m.feedIds![0]) : undefined}
-                          onOpenCard={m.cardId ? () => revealCard(m.cardId!) : undefined}
+                          onOpenDoc={openDoc}
+                          docs={docs}
+                          card={cards.find((c) => c.id === m.cardId)}
+                          ignoredTitle={ignored && ignored.card.id === m.cardId ? ignored.card.title : undefined}
+                          onValidate={() => void validateCard(m.cardId!)}
+                          onIgnore={() => ignoreCard(m.cardId!)}
+                          onUndo={undoIgnore}
+                          onOpenCard={(edit) => openCard(m.cardId!, edit)}
                           onRetry={m.id === lastAssistantId && !m.cardId && !pending && !streamingId ? () => retry(m.id) : undefined}
                         />
                       ),
@@ -759,9 +647,9 @@ export default function AssistantChat() {
           )}
         </section>
 
-        {panelOpen && (
-          <aside id="knowledge-cards" aria-label="Conversation panel" className="hidden w-[320px] shrink-0 border-l border-border bg-background lg:flex lg:flex-col xl:w-[360px]">
-            {panel()}
+        {readerOpen && isDesktop && (
+          <aside aria-label="Document" className="flex w-[380px] shrink-0 flex-col border-l border-border bg-background xl:w-[460px]">
+            {readerPanel}
           </aside>
         )}
       </div>
@@ -774,13 +662,11 @@ export default function AssistantChat() {
         </SheetContent>
       </Sheet>
 
-      <Sheet open={sheetOpen && !isDesktop} onOpenChange={setSheetOpen}>
-        <SheetContent side="right" className="flex w-[min(380px,100vw)] flex-col gap-0 p-0 sm:max-w-[380px] [&>button:last-child]:hidden">
-          <SheetTitle className="sr-only">Conversation panel</SheetTitle>
-          <SheetDescription className="sr-only">Context, agents, sources, rules, memory proposals and actions of this conversation. Nothing is shared until you validate it.</SheetDescription>
-          <div id={isDesktop ? undefined : "knowledge-cards"} className="flex min-h-0 flex-1 flex-col">
-            {panel(() => setSheetOpen(false))}
-          </div>
+      <Sheet open={readerOpen && !isDesktop} onOpenChange={(open) => !open && closeReader()}>
+        <SheetContent side="right" className="flex w-[min(420px,100vw)] flex-col gap-0 p-0 sm:max-w-[420px] [&>button:last-child]:hidden">
+          <SheetTitle className="sr-only">Document</SheetTitle>
+          <SheetDescription className="sr-only">The document or memory proposal you opened. Nothing is shared until you validate it.</SheetDescription>
+          {readerPanel}
         </SheetContent>
       </Sheet>
     </div>

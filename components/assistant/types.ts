@@ -1,10 +1,12 @@
 import type { LucideIcon } from "lucide-react"
-import type { LeaderAnswer, OdooCardRow, OdooCardTotal, RuleSnapshot } from "@/lib/kulsan/types"
+import type { LeaderAnswer, TraceStep } from "@/lib/kulsan/types"
 
 export type DiagnosticDetails = Pick<LeaderAnswer, "missingData" | "actions">
 
 export interface Source {
   id: number
+  /** Id of the reader document this source opens. */
+  docId?: string
   title: string
   author: string
   kind: "knowledge" | "rule" | "file" | "odoo"
@@ -41,8 +43,12 @@ export interface Message {
   skill?: Skill["id"]
   /** Card this answer created or completed, so the chat can point to it. */
   cardId?: string
-  /** Feed items this answer surfaced in the panel. */
-  feedIds?: string[]
+  /** What the agents really did for this answer, from the server. */
+  trace?: TraceStep[]
+  /** Documents of an answer without a trace (local demo), listed as chips. */
+  docIds?: string[]
+  /** Tool only its author knows how to run, flagged under the answer. */
+  handover?: string
   /** Capabilities that took part in this answer. */
   agents?: string[]
   /** Calm error shown inline; never sent back as history. */
@@ -70,31 +76,3 @@ export interface DraftCard {
   /** Stored in the company memory as a proposed item (id = knowledge id); local demo cards are not. */
   remote?: boolean
 }
-
-/** A validated card written by a colleague (demo seed until the real company memory is wired). */
-export interface CompanyCard {
-  id: string
-  title: string
-  author: string
-  team: string
-  /** ISO date of validation. */
-  date: string
-  summary: string
-}
-
-interface FeedBase {
-  id: string
-  /** Dedupe key: the same item is never added twice in a conversation. */
-  key: string
-  createdAt: number
-}
-
-export type FeedDraft =
-  | { type: "known"; key: string; card: CompanyCard }
-  | { type: "rule"; key: string; rule?: RuleSnapshot }
-  | { type: "quote"; key: string; amount: number; cost: number; margin: number; threshold: number; admissible: boolean }
-  | { type: "contradiction"; key: string; topic: string; sides: [CompanyCard, CompanyCard]; flagged?: boolean }
-  | { type: "handover"; key: string; tool: string; backup?: string }
-  | { type: "odoo"; key: string; resource: string; label: string; rows: OdooCardRow[]; count: number; totals: OdooCardTotal[]; totalsComplete: boolean }
-
-export type FeedItem = FeedDraft & FeedBase

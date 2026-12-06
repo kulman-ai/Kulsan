@@ -1,6 +1,6 @@
-import type { AskHistoryMessage, AskResponse, AskSource, ChatContextInfo, ConversationDetail, ConversationSummary, KnownItem, ProjectSummary, StoredAnswer } from "@/lib/kulsan/types"
+import type { AskHistoryMessage, AskResponse, AskSource, ChatContextInfo, ConversationDetail, ConversationSummary, ProjectSummary, ReaderDoc, StoredAnswer } from "@/lib/kulsan/types"
 import type { Reply } from "./mock-brain"
-import type { CompanyCard, DraftCard, FeedDraft, Skill, Source } from "./types"
+import type { DraftCard, Skill, Source } from "./types"
 
 export const KIND_LABELS: Record<string, string> = {
   method: "Method",
@@ -14,7 +14,7 @@ export const KIND_LABELS: Record<string, string> = {
 const kindLabel = (kind: string) => KIND_LABELS[kind] ?? "Knowledge"
 
 export type AskResult =
-  | { kind: "ok"; reply: Reply; agents: string[]; conversationId?: string }
+  | { kind: "ok"; reply: Reply; agents: string[]; docs: ReaderDoc[]; conversationId?: string }
   | { kind: "demo" }
   | { kind: "error"; message: string }
 
@@ -24,6 +24,7 @@ function toSource(source: AskSource): Source {
   const kind = source.kind === "rule" ? "rule" : source.kind === "odoo" ? "odoo" : "knowledge"
   return {
     id: source.n,
+    docId: source.id,
     title: source.title,
     author: source.author,
     kind,
@@ -32,22 +33,11 @@ function toSource(source: AskSource): Source {
   }
 }
 
-function toCompanyCard(item: KnownItem): CompanyCard {
-  return {
-    id: item.id,
-    title: item.title,
-    author: item.author,
-    team: item.team || kindLabel(item.kind),
-    date: item.validatedAt ?? new Date().toISOString(),
-    summary: item.excerpt,
-  }
-}
-
-export function toReply(res: AskResponse): Reply {
+export function toReply(res: StoredAnswer & { message: string }): Reply {
   const sources = res.sources.map(toSource)
-  const feed: FeedDraft[] = []
   let newCard: Reply["newCard"]
   let newCardId: string | undefined
+  let handover: string | undefined
   for (const p of res.panel) {
     if (p.type === "proposal" && !newCard) {
       newCardId = p.knowledgeId
@@ -59,20 +49,12 @@ export function toReply(res: AskResponse): Reply {
         reason: p.reason ?? undefined,
         remote: true,
       } satisfies Omit<DraftCard, "id">
-    } else if (p.type === "known") feed.push({ type: "known", key: p.item.id, card: toCompanyCard(p.item) })
-    else if (p.type === "rule") feed.push({ type: "rule", key: "rule-margin", rule: p.rule })
-    else if (p.type === "quote") feed.push({ type: "quote", key: `quote-${p.amount}-${p.cost}`, amount: p.amount, cost: p.cost, margin: p.margin, threshold: p.threshold, admissible: p.admissible })
-    else if (p.type === "contradiction") {
-      feed.push({ type: "contradiction", key: `contra-${p.sides[0].id}-${p.sides[1].id}`, topic: p.topic, sides: [toCompanyCard(p.sides[0]), toCompanyCard(p.sides[1])] })
-    } else if (p.type === "handover") feed.push({ type: "handover", key: `handover-${p.tool.toLowerCase()}`, tool: p.tool })
-    else if (p.type === "odoo") {
-      feed.push({ type: "odoo", key: p.key, resource: p.resource, label: p.label, rows: p.rows, count: p.count, totals: p.totals, totalsComplete: p.totalsComplete })
-    }
+    } else if (p.type === "handover") handover = p.tool
   }
   const diagnostic = res.missingData && res.actions
     ? { missingData: res.missingData, actions: res.actions }
     : undefined
-  return { text: res.message, sources: sources.length ? sources : undefined, feed, newCard, newCardId, diagnostic }
+  return { text: res.message, sources: sources.length ? sources : undefined, newCard, newCardId, diagnostic, trace: res.trace, docs: res.docs, handover }
 }
 
 export async function askKulsan(input: { message: string; history: AskHistoryMessage[]; attachments: string[]; skill?: Skill["id"]; conversationId?: string }): Promise<AskResult> {
@@ -89,7 +71,7 @@ export async function askKulsan(input: { message: string; history: AskHistoryMes
   const data = await res.json().catch(() => null)
   if (res.ok && data) {
     const answer = data as AskResponse
-    return { kind: "ok", reply: toReply(answer), agents: answer.agents ?? [], conversationId: answer.conversationId }
+    return { kind: "ok", reply: toReply(answer), agents: answer.agents ?? [], docs: answer.docs, conversationId: answer.conversationId }
   }
   if (data?.code === "conversation_missing") return { kind: "error", message: "This conversation was deleted. Start a new one." }
   // RM10: the local demo brain only steps in when no AI is wired here.

@@ -1,20 +1,30 @@
 import { BookOpen, Calculator, Search, Wrench } from "lucide-react"
 import { OFFLINE_DEMO_RULE as ACTIVE_RULE } from "@/lib/kulsan/rules"
-import type { Attachment, CompanyCard, DraftCard, FeedDraft, DiagnosticDetails, Skill, Source } from "./types"
+import type { ReaderDoc, TraceStep } from "@/lib/kulsan/types"
+import type { Attachment, DraftCard, DiagnosticDetails, Skill, Source } from "./types"
 
 // Offline fallback for POST /api/kulsan/ask, used only when no AI is wired (RM10: shown as Demo mode).
 
-export { ACTIVE_RULE }
+// RM10: everything below is demo data, flagged as such in the UI.
+const known = (id: string, title: string, author: string, team: string, date: string, summary: string): Extract<ReaderDoc, { type: "knowledge" }> => ({
+  type: "knowledge",
+  id,
+  item: { id, title, author, team, validatedAt: date, excerpt: summary, content: summary, kind: "method", sourceRef: null },
+})
 
-// RM10: everything below is demo data, flagged as such in the panel.
 export const COMPANY_CARDS = {
-  directCost: { id: "kc-direct-cost", title: "Direct cost calculation method", author: "Claire Martin", team: "Accounting", date: "2026-10-02", summary: "List every direct cost line by line (materials, subcontracting, labour hours × rate) before adding any margin." },
-  approval: { id: "kc-approval", title: "Quote approval circuit", author: "Marc Dubois", team: "Accounting", date: "2026-09-14", summary: "A quote under the minimum margin goes to the head of accounting, who approves or rejects it within 48 h." },
-  transportIn: { id: "kc-transport-in", title: "Transport is a direct cost", author: "Claire Martin", team: "Accounting", date: "2026-10-02", summary: "Delivery and travel for a job are counted in its direct cost." },
-  transportOut: { id: "kc-transport-out", title: "Transport is billed apart", author: "Julie Bernard", team: "Sales", date: "2026-08-21", summary: "Transport is left out of the direct cost and billed as a separate line." },
-} satisfies Record<string, CompanyCard>
+  directCost: known("kc-direct-cost", "Direct cost calculation method", "Claire Martin", "Accounting", "2026-10-02", "List every direct cost line by line (materials, subcontracting, labour hours × rate) before adding any margin."),
+  approval: known("kc-approval", "Quote approval circuit", "Marc Dubois", "Accounting", "2026-09-14", "A quote under the minimum margin goes to the head of accounting, who approves or rejects it within 48 h."),
+  transportIn: known("kc-transport-in", "Transport is a direct cost", "Claire Martin", "Accounting", "2026-10-02", "Delivery and travel for a job are counted in its direct cost."),
+  transportOut: known("kc-transport-out", "Transport is billed apart", "Julie Bernard", "Sales", "2026-08-21", "Transport is left out of the direct cost and billed as a separate line."),
+}
 
-export const COLLEAGUES = ["Claire Martin (Accounting)", "Marc Dubois (Accounting)", "Julie Bernard (Sales)", "Thomas Petit (Operations)"]
+const RULE_DOC_ID = `rule:${ACTIVE_RULE.key}:v${ACTIVE_RULE.version}`
+const RULE_DOC: ReaderDoc = {
+  type: "rule",
+  id: RULE_DOC_ID,
+  rule: { label: ACTIVE_RULE.label, value: ACTIVE_RULE.value, unit: "%", version: ACTIVE_RULE.version, approvedBy: ACTIVE_RULE.approvedBy, approvedAt: ACTIVE_RULE.approvedAt, proposedBy: null, justification: "", previous: ACTIVE_RULE.previous },
+}
 
 export const SKILLS: Skill[] = [
   {
@@ -47,8 +57,8 @@ export const SKILLS: Skill[] = [
   },
 ]
 
-const ACCOUNTING_METHOD: Source = { id: 1, title: "Direct cost calculation method", author: "Accounting", kind: "knowledge" }
-const MARGIN_RULE: Source = { id: 2, title: `Minimum gross margin ${ACTIVE_RULE.value} %`, author: `Harness v${ACTIVE_RULE.version}`, kind: "rule" }
+const ACCOUNTING_METHOD: Source = { id: 1, docId: COMPANY_CARDS.directCost.id, title: "Direct cost calculation method", author: "Accounting", kind: "knowledge" }
+const MARGIN_RULE: Source = { id: 2, docId: RULE_DOC_ID, title: `Minimum gross margin ${ACTIVE_RULE.value} %`, author: `Harness v${ACTIVE_RULE.version}`, kind: "rule" }
 
 export interface Reply {
   text: string
@@ -61,8 +71,12 @@ export interface Reply {
   newCardId?: string
   /** Adds details to the most recent card still to review (`drafting`). */
   completeCard?: (card: DraftCard) => DraftCard
-  /** Items the panel feed surfaces next to the answer; the page drops keys it already shows. */
-  feed?: FeedDraft[]
+  /** What the agents did, from the server; the local demo has none. */
+  trace?: TraceStep[]
+  /** Documents the reader can open for this answer. */
+  docs?: ReaderDoc[]
+  /** Tool of the answer that only its author knows how to run. */
+  handover?: string
 }
 
 interface Input {
@@ -169,9 +183,24 @@ function parseQuote(prompt: string): { amount: number; cost: number } | null {
 }
 
 /** Margin is always computed here, never written by the model. */
-function quoteCheck(amount: number, cost: number): Extract<FeedDraft, { type: "quote" }> {
+function quoteCheck(amount: number, cost: number) {
   const ratio = (amount - cost) / amount
-  return { type: "quote", key: `quote-${amount}-${cost}`, amount, cost, margin: Math.round(ratio * 1000) / 10, threshold: ACTIVE_RULE.value, admissible: ratio * 100 >= ACTIVE_RULE.value }
+  const margin = Math.round(ratio * 1000) / 10
+  const admissible = ratio * 100 >= ACTIVE_RULE.value
+  const sheet: ReaderDoc = {
+    type: "sheet",
+    id: `quote:${amount}-${cost}`,
+    title: "Quote check",
+    subtitle: "Margin computed here, not by the model",
+    fields: [
+      { label: "Amount excl. tax", value: `${amount} €` },
+      { label: "Direct cost", value: `${cost} €` },
+      { label: "Gross margin", value: `${margin} %` },
+      { label: "Threshold", value: `${ACTIVE_RULE.value} %` },
+      { label: "Verdict", value: admissible ? "Admissible" : "Needs exceptional approval" },
+    ],
+  }
+  return { margin, admissible, sheet }
 }
 
 function checkQuote(prompt: string): Reply {
@@ -193,32 +222,29 @@ function checkQuote(prompt: string): Reply {
       ? `Gross margin: ${margin} %. That is above the ${ACTIVE_RULE.value} % minimum [2], so the quote can go out as is.`
       : `Gross margin: ${margin} %. That is under the ${ACTIVE_RULE.value} % minimum [2], so this quote needs exceptional approval before it goes out.\n\nTo reach ${ACTIVE_RULE.value} %, the direct cost would have to drop to ${Math.floor(amount * (1 - ACTIVE_RULE.value / 100))} €, or the price rise to ${Math.ceil(cost / (1 - ACTIVE_RULE.value / 100))} € excl. tax.`,
     sources: [MARGIN_RULE],
-    feed: [check],
+    docs: [check.sheet],
   }
 }
 
-/** Picks the feed items a message calls for, on top of the answer itself. */
-function surface(prompt: string, reply: Reply): FeedDraft[] {
+/** Picks the documents a message calls for, on top of the answer itself. */
+function surface(prompt: string, reply: Reply): Pick<Reply, "docs" | "handover"> {
   const q = normalize(prompt)
-  const items: FeedDraft[] = [...(reply.feed ?? [])]
-  if (/\b(margin|marge|approval|approve|approbation|validation|rule|regle)s?\b/.test(q) || items.some((i) => i.type === "quote")) items.push({ type: "rule", key: "rule-margin" })
-  if (/\b(direct cost|cout direct|couts directs|cost calculation|price a job)s?\b/.test(q)) items.push({ type: "known", key: COMPANY_CARDS.directCost.id, card: COMPANY_CARDS.directCost })
-  if (/\b(approval|approve|approbation|exceptional|exceptionnelle|director|directeur)\b/.test(q)) items.push({ type: "known", key: COMPANY_CARDS.approval.id, card: COMPANY_CARDS.approval })
+  const docs: ReaderDoc[] = [...(reply.docs ?? [])]
+  if (/\b(margin|marge|approval|approve|approbation|validation|rule|regle)s?\b/.test(q) || docs.some((d) => d.type === "sheet")) docs.push(RULE_DOC)
+  if (/\b(direct cost|cout direct|couts directs|cost calculation|price a job)s?\b/.test(q)) docs.push(COMPANY_CARDS.directCost)
+  if (/\b(approval|approve|approbation|exceptional|exceptionnelle|director|directeur)\b/.test(q)) docs.push(COMPANY_CARDS.approval)
   if (/\b(transport|delivery|livraison|travel|deplacement)s?\b/.test(q)) {
-    items.push({ type: "contradiction", key: "contra-transport", topic: "Is transport part of the direct cost?", sides: [COMPANY_CARDS.transportIn, COMPANY_CARDS.transportOut] })
+    docs.push({ type: "contradiction", id: "contra-transport", topic: "Is transport part of the direct cost?", sides: [COMPANY_CARDS.transportIn.item, COMPANY_CARDS.transportOut.item] })
   }
   const soleOwner = /\bonly (i|me)\b|\bnobody else\b|\bje suis (le|la) seul|\bseul a (savoir|connaitre)/.test(q)
   const builtTool = new RegExp(`\\b(i|we) (built|made|created|set up|maintain)\\b|\\bj'ai (cree|fait|construit|monte)\\b|\\bmy [\\w\\s-]{0,30}?\\b(${TOOL_WORDS})s?\\b`).test(q)
-  if (soleOwner || (builtTool && new RegExp(`\\b(${TOOL_WORDS})s?\\b`).test(q))) {
-    const tool = reply.newCard?.title ?? draftTitle(prompt, "tool")
-    items.push({ type: "handover", key: `handover-${tool.toLowerCase()}`, tool })
-  }
-  return items
+  const handover = soleOwner || (builtTool && new RegExp(`\\b(${TOOL_WORDS})s?\\b`).test(q)) ? (reply.newCard?.title ?? draftTitle(prompt, "tool")) : undefined
+  return { docs: [...new Map(docs.map((d) => [d.id, d])).values()], handover }
 }
 
 export function think(input: Input): Reply {
   const reply = answer(input)
-  return { ...reply, feed: surface(input.prompt, reply) }
+  return { ...reply, ...surface(input.prompt, reply) }
 }
 
 function answer({ prompt, skill, attachments, drafting }: Input): Reply {
@@ -243,7 +269,7 @@ function answer({ prompt, skill, attachments, drafting }: Input): Reply {
     return {
       text: "Two colleagues already solved part of this. Accounting computes direct costs line by line [1], and the active rule blocks any quote under a 35 % gross margin [2].\n\nSo your tool could:\n- add a direct cost column per line\n- show the gross margin live and flag it under 35 %\n- send flagged quotes to exceptional approval\n\nExample: a 1,000 € quote with 670 € of direct costs has a 33 % margin. It would now go to approval. Nothing changes in your Notion until you decide.",
       sources: [ACCOUNTING_METHOD, MARGIN_RULE],
-      feed: [{ type: "known", key: COMPANY_CARDS.directCost.id, card: COMPANY_CARDS.directCost }],
+      docs: [COMPANY_CARDS.directCost],
       newCard: {
         title: "Quote tool: margin control",
         fields: [

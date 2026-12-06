@@ -9,8 +9,8 @@ import { can } from "./permissions"
 import { KNOWLEDGE_KINDS, listCompanyKnowledge, proposeKnowledge, retrieveKnowledge, type KulsanContext } from "./knowledge"
 import { buildLeaderPrompt, buildSystemPrompt, KULSAN_TOOLS, LEADER_TOOLS } from "./prompt"
 import { evaluateQuote } from "./quotes"
-import { RULE_KEYS } from "./rules"
-import type { AskHistoryMessage, AskMode, AskPanelItem, AskResponse, AskSource, KnownItem, LeaderAnswer, OdooCardRow, OdooCardTotal } from "./types"
+import { RULE_KEYS, RULE_LABELS, VERDICT_LABELS } from "./rules"
+import type { AskHistoryMessage, AskMode, AskPanelItem, AskResponse, AskSource, KnownItem, LeaderAnswer, ReaderDoc, TraceRef, TraceStep } from "./types"
 
 const MAX_ROUNDS = 5
 const CALL_TIMEOUT_MS = 30_000
@@ -91,30 +91,15 @@ const odooArgs = z.object({
   dateTo: z.string().optional(),
 })
 const ODOO_ROWS_FOR_MODEL = 20
-const ODOO_ROWS_ON_CARD = 5
-const UNPAID = new Set(["not_paid", "partial"])
+const ODOO_RECORDS_IN_READER = 5
+const READER_CONTENT_MAX = 4000
 
-/** Reduces an Odoo search to what the read-only panel card shows (amounts already computed in code). */
-function odooCard(result: OdooSearchResult): { rows: OdooCardRow[]; totals: OdooCardTotal[] } {
-  const str = (v: unknown) => (typeof v === "string" && v ? v : null)
-  const num = (v: unknown) => (typeof v === "number" ? v : null)
-  const due = result.resource === "invoices" && UNPAID.has(result.filters.status ?? "")
-  const rows = result.rows.slice(0, ODOO_ROWS_ON_CARD).map<OdooCardRow>((r) => {
-    switch (result.resource) {
-      case "invoices":
-        return { name: str(r.name) ?? "-", detail: str(r.partner_id), amount: num(due ? r.amount_residual : r.amount_total), status: str(r.payment_state) }
-      case "quotes":
-        return { name: str(r.name) ?? "-", detail: str(r.partner_id), amount: num(r.amount_total), status: str(r.state) }
-      case "products":
-        return { name: str(r.name) ?? "-", detail: str(r.default_code), amount: num(r.list_price), status: null }
-      default:
-        return { name: str(r.name) ?? "-", detail: str(r.city), amount: null, status: null }
-    }
-  })
-  const field = result.resource === "invoices" ? (due ? "amount_residual" : "amount_total") : result.resource === "quotes" ? "amount_total" : null
-  const label = due ? "Total due" : result.resource === "invoices" ? "Total invoiced" : "Total"
-  const totals = field ? result.totals.map((t) => ({ label, amount: t.sums[field] ?? 0, currency: t.currency })) : []
-  return { rows, totals }
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+const clip = (text: string, max = 60) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text)
+const euro = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
+const fieldLabel = (key: string) => {
+  const text = key.replace(/_id$/, "").replace(/_/g, " ")
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 const contradictionArgs = z.object({ topic: z.string().trim().min(1).max(200), a: z.coerce.number().int(), b: z.coerce.number().int() })
@@ -186,10 +171,23 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
   // Every numbered source of this answer, in citation order: retrieved items and the active rule.
   const sources: (AskSource & { item?: KnownItem })[] = []
   const panel: AskPanelItem[] = []
+  const docs = new Map<string, ReaderDoc>()
+  const trace: TraceStep[] = []
+  // The tool being run writes its human summary here; the loop turns it into one trace step.
+  const current: { input?: string; result?: string; refs: TraceRef[] } = { refs: [] }
   let proposals = 0
-  let ruleUsed = false
+
+  const describe = (input: string) => {
+    current.input = input
+  }
+  const outcome = (result: string, refs: TraceRef[] = []) => {
+    current.result = result
+    current.refs = refs
+  }
+  const itemRefs = (items: { id: string; title: string }[]): TraceRef[] => items.map((i) => ({ id: i.id, kind: "knowledge", label: i.title }))
 
   const numberItem = (item: KnownItem) => {
+    docs.set(item.id, { type: "knowledge", id: item.id, item: { ...item, content: item.content?.slice(0, READER_CONTENT_MAX) } })
     const existing = sources.find((s) => s.id === item.id)
     if (existing) return existing.n
     const n = sources.length + 1
@@ -206,25 +204,26 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
     return n
   }
 
+  const odooFilterText = (f: OdooSearchResult["filters"]) => [f.text && `"${f.text}"`, f.status, f.dateFrom && `from ${f.dateFrom}`, f.dateTo && `to ${f.dateTo}`].filter(Boolean).join(", ")
+
   const odooSource = (result: OdooSearchResult) => {
     const id = `odoo:${result.resource}:${JSON.stringify(result.filters)}`
     const existing = sources.find((s) => s.id === id)
     if (existing) return { n: existing.n, id }
     const n = sources.length + 1
-    const f = result.filters
-    const detail = [f.text && `"${f.text}"`, f.status, f.dateFrom && `from ${f.dateFrom}`, f.dateTo && `to ${f.dateTo}`].filter(Boolean).join(", ")
+    const detail = odooFilterText(result.filters)
     sources.push({ n, id, title: `Odoo · ${result.label}${detail ? ` (${detail})` : ""}`, author: "Odoo", kind: "odoo", sourceRef: "Odoo", date: new Date().toISOString().slice(0, 10) })
     return { n, id }
   }
 
   const markRuleUsed = (rule: ActiveRule) => {
-    if (!ruleUsed) {
-      const { label, value, version, approvedBy, approvedAt, previous } = rule
-      panel.push({ type: "rule", key: rule.key, version, rule: { label, value, version, approvedBy, approvedAt, previous } })
-    }
-    ruleUsed = true
-    return ruleSource(rule)
+    const n = ruleSource(rule)
+    const id = `rule:${rule.key}:v${rule.version}`
+    const { label, value, unit, version, approvedBy, approvedAt, proposedBy, justification, previous } = rule
+    docs.set(id, { type: "rule", id, rule: { label, value, unit, version, approvedBy, approvedAt, proposedBy, justification, previous } })
+    return n
   }
+  const ruleRef = (rule: ActiveRule): TraceRef => ({ id: `rule:${rule.key}:v${rule.version}`, kind: "rule", label: `${rule.label} ${rule.value} ${rule.unit} (v${rule.version})` })
 
   async function runTool(name: string, rawArgs: string): Promise<unknown> {
     let args: unknown
@@ -240,8 +239,13 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
       case "retrieveKnowledge": {
         const parsed = retrieveArgs.safeParse(args)
         if (!parsed.success) return { error: "query is required." }
-        if (!can(ctx, "brain.view")) return { items: [], note: "This user's role cannot read the company memory. Say so; do not guess." }
+        describe(`Searched company memory for "${clip(parsed.data.query)}"`)
+        if (!can(ctx, "brain.view")) {
+          outcome("Your role cannot read the company memory")
+          return { items: [], note: "This user's role cannot read the company memory. Say so; do not guess." }
+        }
         const items = await retrieveKnowledge(ctx, parsed.data.query, 5)
+        outcome(items.length === 0 ? "No card found" : `${plural(items.length, "card")} found`, itemRefs(items))
         if (items.length === 0) return { items: [], note: "No validated item matches. Do not guess." }
         return { items: items.map((item) => ({ n: numberItem(item), title: item.title, kind: item.kind, author: item.author, team: item.team, source: item.sourceRef, validatedAt: item.validatedAt, content: item.excerpt })) }
       }
@@ -249,45 +253,70 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
         const parsed = proposeArgs.safeParse(args)
         if (leader) return { error: `Unknown tool ${name}.` }
         if (!parsed.success) return { error: "title, content, kind and reason are required; kind must be one of " + KNOWLEDGE_KINDS.join(", ") }
+        describe(`Proposed the card "${clip(parsed.data.title)}"`)
         if (!can(ctx, "brain.propose")) return { error: "This user's role cannot propose knowledge cards. Tell the user." }
         if (proposals >= MAX_PROPOSALS) return { error: "Only 1 card can be proposed per answer." }
         proposals += 1
         const { title, content, kind, reason, onlyAuthorKnows } = parsed.data
         const row = await proposeKnowledge(ctx, { title, content, kind, reason: reason ?? null, sourceRef: "My Kulsan chat" })
         panel.push({ type: "proposal", knowledgeId: row.id, title: row.title, content: row.content, kind: row.kind, reason: row.reason })
+        outcome("1 card proposed, waiting for your Validate")
         if (onlyAuthorKnows && kind === "tool") panel.push({ type: "handover", tool: row.title })
         return { id: row.id, status: "proposed", note: "Waiting for the user's Validate click. Nothing is shared yet." }
       }
       case "listCompanyKnowledge": {
         if (!leader) return { error: `Unknown tool ${name}.` }
-        if (!can(ctx, "brain.view")) return { items: [], note: "This user's role cannot read the company memory. Say so; do not guess." }
+        describe("Listed the validated company memory")
+        if (!can(ctx, "brain.view")) {
+          outcome("Your role cannot read the company memory")
+          return { items: [], note: "This user's role cannot read the company memory. Say so; do not guess." }
+        }
         const items = (await listCompanyKnowledge(ctx)).slice(0, 20)
+        outcome(items.length === 0 ? "The company memory is empty" : `${plural(items.length, "card")} read`, itemRefs(items))
         if (items.length === 0) return { items: [], note: "The validated company memory is empty. Say so; do not guess." }
         return { items: items.map((item) => ({ n: numberItem(item), title: item.title, kind: item.kind, author: item.author, team: item.team, source: item.sourceRef, validatedAt: item.validatedAt, content: item.excerpt })) }
       }
       case "getActiveRule": {
         const parsed = ruleArgs.safeParse(args)
         if (!parsed.success) return { error: `Unknown rule. Available key: ${RULE_KEYS.join(", ")}.` }
+        describe(`Read the active rule "${RULE_LABELS[parsed.data.key]}"`)
         const rule = await loadRule()
-        if (!rule) return { active: false, key: parsed.data.key, harnessVersion, note: "No rule is active for this key yet. Tell the user; never assume a threshold." }
+        if (!rule) {
+          outcome("No active rule")
+          return { active: false, key: parsed.data.key, harnessVersion, note: "No rule is active for this key yet. Tell the user; never assume a threshold." }
+        }
         const n = markRuleUsed(rule)
+        outcome(`1 active rule applied: ${rule.label} ${rule.value} ${rule.unit} (v${rule.version})`, [ruleRef(rule)])
         const { key, label, value, unit, version, approvedBy, approvedAt, previous } = rule
         return { n, active: true, key, label, value, unit, version, approvedBy, approvedAt, previous, harnessVersion }
       }
       case "evaluateQuote": {
         const parsed = quoteArgs.safeParse(args)
         if (!parsed.success) return { error: "amountExclTax and directCost must be numbers." }
+        describe(`Checked a quote of ${euro.format(parsed.data.amountExclTax)} € excl. tax with ${euro.format(parsed.data.directCost)} € direct cost`)
         const rule = await loadRule()
         const result = await evaluateQuote(ctx, parsed.data, rule)
         if ("error" in result) return result
         if (!rule || result.verdict === "no_rule" || result.threshold === null) {
+          outcome(`Margin ${result.margin} %, no active rule`)
           return { ...result, harnessVersion, note: "No margin rule is active: there is no verdict. Give the margin, say no rule is active, never assume a threshold." }
         }
         const n = markRuleUsed(rule)
-        const key = `${result.amountExclTax}-${result.directCost}`
-        if (!panel.some((p) => p.type === "quote" && `${p.amount}-${p.cost}` === key)) {
-          panel.push({ type: "quote", amount: result.amountExclTax, cost: result.directCost, margin: result.margin, threshold: result.threshold, admissible: result.verdict === "admissible" })
-        }
+        const quoteId = `quote:${result.amountExclTax}-${result.directCost}`
+        docs.set(quoteId, {
+          type: "sheet",
+          id: quoteId,
+          title: "Quote check",
+          subtitle: "Margin computed in code against the active rule",
+          fields: [
+            { label: "Amount excl. tax", value: `${euro.format(result.amountExclTax)} €` },
+            { label: "Direct cost", value: `${euro.format(result.directCost)} €` },
+            { label: "Gross margin", value: `${result.margin} %` },
+            { label: "Threshold", value: `${result.threshold} %` },
+            { label: "Verdict", value: VERDICT_LABELS[result.verdict] },
+          ],
+        })
+        outcome(`Margin ${result.margin} %: ${VERDICT_LABELS[result.verdict]}`, [{ id: quoteId, kind: "sheet", label: "Quote check" }, ruleRef(rule)])
         return { ...result, ruleSource: n, harnessVersion }
       }
       case "flagContradiction": {
@@ -296,7 +325,10 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
         const a = sources.find((s) => s.n === parsed.data.a)?.item
         const b = sources.find((s) => s.n === parsed.data.b)?.item
         if (!a || !b || a.id === b.id) return { error: "a and b must be 2 different retrieved items." }
-        panel.push({ type: "contradiction", topic: parsed.data.topic, sides: [a, b] })
+        const id = `contradiction:${a.id}:${b.id}`
+        docs.set(id, { type: "contradiction", id, topic: parsed.data.topic, sides: [a, b] })
+        describe(`Compared "${clip(a.title, 40)}" and "${clip(b.title, 40)}"`)
+        outcome("Contradiction flagged between 2 cards", [{ id, kind: "contradiction", label: clip(parsed.data.topic) }])
         return { ok: true }
       }
       case "searchOdoo": {
@@ -306,6 +338,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
         const session = await loadOdooSession(ctx.userId)
         if (!session) return { error: "Odoo is not connected. The user can connect it in Connectors." }
         const { resource, ...filters } = parsed.data
+        describe(`Searched Odoo ${resource}${odooFilterText(filters) ? ` (${odooFilterText(filters)})` : ""}`)
         let result: OdooSearchResult
         try {
           result = await searchOdoo(session, resource as OdooResource, filters, ODOO_ROWS_FOR_MODEL)
@@ -314,9 +347,14 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
           throw error
         }
         const { n, id } = odooSource(result)
-        if (!panel.some((p) => p.type === "odoo" && p.key === id)) {
-          panel.push({ type: "odoo", key: id, resource: result.resource, label: result.label, count: result.count, totalsComplete: result.totalsComplete, ...odooCard(result) })
-        }
+        const refs = result.rows.slice(0, ODOO_RECORDS_IN_READER).map<TraceRef>((row, i) => {
+          const title = typeof row.name === "string" && row.name ? row.name : `${result.label} ${i + 1}`
+          const recordId = `${id}#${i}`
+          const fields = Object.entries(row).flatMap(([key, value]) => (value === null ? [] : [{ label: fieldLabel(key), value: String(value) }]))
+          docs.set(recordId, { type: "sheet", id: recordId, title, subtitle: `Odoo · ${result.label}`, fields })
+          return { id: recordId, kind: "sheet", label: title }
+        })
+        outcome(result.count === 0 ? "Odoo: nothing found" : `Odoo: ${result.count} ${result.label.toLowerCase()} found`, refs)
         return {
           n,
           source: "Odoo",
@@ -363,11 +401,29 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
     messages.push({ role: "assistant", content: reply.content ?? null, tool_calls: calls })
     for (const call of calls) {
       let result: unknown
+      current.input = undefined
+      current.result = undefined
+      current.refs = []
+      const started = Date.now()
       try {
         result = await runTool(call.function.name, call.function.arguments)
       } catch (error) {
         console.error("[kulsan] tool failed:", call.function.name, error instanceof Error ? error.message : "unknown")
         result = { error: "The tool failed. Tell the user calmly and do not guess." }
+      }
+      const owner = agentForTool(call.function.name)
+      if (owner) {
+        const failed = typeof result === "object" && result !== null && "error" in result
+        trace.push({
+          agentId: owner.id,
+          agent: owner.name,
+          tool: call.function.name,
+          input: current.input ?? `Called ${call.function.name}`,
+          result: failed ? "The step could not be completed" : (current.result ?? "Done"),
+          refs: failed ? [] : current.refs,
+          durationMs: Date.now() - started,
+          ...(failed && { failed }),
+        })
       }
       messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) })
     }
@@ -384,16 +440,14 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
   const citable = structured ? [structured.message, ...structured.missingData, ...structured.actions].join(" ") : text
   const cited = new Set([...citable.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])))
   const citedSources = sources.filter((s) => cited.has(s.n))
-  const contradicted = new Set(panel.flatMap((p) => (p.type === "contradiction" ? p.sides.map((s) => s.id) : [])))
-  for (const s of citedSources) {
-    if (s.item && !contradicted.has(s.id)) panel.push({ type: "known", item: s.item })
-  }
 
   return {
     message: structured?.message ?? text,
     sources: citedSources.map(({ item: _item, ...s }) => s),
     panel,
     harnessVersion,
+    trace,
+    docs: [...docs.values()],
     toolsUsed: [...toolsUsed],
     ...(structured && { missingData: structured.missingData, actions: structured.actions }),
   }
