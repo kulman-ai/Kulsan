@@ -1,4 +1,5 @@
 #!/bin/bash
+: "${DATABASE_URL:?Set DATABASE_URL before running this script}"
 
 # Configuration automatique des variables Vercel via API REST
 # Team: team_CcA0AyPtSPVhRijEsDRmyjpa

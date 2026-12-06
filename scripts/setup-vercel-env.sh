@@ -1,4 +1,5 @@
 #!/bin/bash
+: "${DATABASE_URL:?Set DATABASE_URL before running this script}"
 
 # Script to configure Vercel environment variables
 # Run this script from your local machine where you're logged into Vercel CLI
