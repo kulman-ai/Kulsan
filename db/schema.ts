@@ -2119,8 +2119,27 @@ export const knowledgeItems = pgTable("knowledge_items", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
   validatedAt: timestamp("validated_at"),
+  category: text("category").default("general").notNull(),
+  visibility: text("visibility").default("company").notNull(), // 'company' | 'department' | 'private'
+  version: integer("version").default(1).notNull(),
+  archived: boolean("archived").default(false).notNull(),
+  archivedAt: timestamp("archived_at"),
 }, (table) => ({
   companyStatusIdx: index("knowledge_items_company_status_idx").on(table.companyId, table.status),
+}))
+
+/** Previous content of a card, written on each edit. */
+export const knowledgeItemVersions = pgTable("knowledge_item_versions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  itemId: uuid("item_id").references(() => knowledgeItems.id, { onDelete: "cascade" }).notNull(),
+  version: integer("version").notNull(),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  category: text("category").notNull(),
+  editedBy: uuid("edited_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  itemIdx: index("knowledge_item_versions_item_idx").on(table.itemId, table.version),
 }))
 
 export type KnowledgeItem = typeof knowledgeItems.$inferSelect
@@ -2131,7 +2150,7 @@ export type NewKnowledgeItem = typeof knowledgeItems.$inferInsert
 // =============================================================================
 
 /** RM6/RM7: only an approved rule is active; approving archives the previous active version of the same key. */
-export const harnessRuleStatusEnum = pgEnum("harness_rule_status", ["pending", "active", "archived", "rejected"])
+export const harnessRuleStatusEnum = pgEnum("harness_rule_status", ["pending", "active", "archived", "rejected", "changes_requested"])
 
 export const harnessRules = pgTable("harness_rules", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -2149,6 +2168,8 @@ export const harnessRules = pgTable("harness_rules", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   approvedAt: timestamp("approved_at"),
   archivedAt: timestamp("archived_at"),
+  reviewerComment: text("reviewer_comment"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
 }, (table) => ({
   oneActivePerKey: uniqueIndex("harness_rules_one_active_idx").on(table.companyId, table.key).where(sql`${table.status} = 'active'`),
   companyKeyStatusIdx: index("harness_rules_company_key_status_idx").on(table.companyId, table.key, table.status),
@@ -2190,6 +2211,17 @@ export const companyRolePermissions = pgTable("company_role_permissions", {
 }))
 
 export type CompanyRolePermission = typeof companyRolePermissions.$inferSelect
+
+/** Per-company on/off switch of a KULSAN agent (lib/kulsan/agents.ts); no row means enabled. */
+export const companyAgentSettings = pgTable("company_agent_settings", {
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  agentId: text("agent_id").notNull(),
+  enabled: boolean("enabled").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.companyId, table.agentId] }),
+}))
 
 // =============================================================================
 // KULSAN - Saved My Kulsan conversations and projects (separate from the support chat tables)

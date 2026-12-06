@@ -66,6 +66,8 @@ export interface AskResponse {
   agents?: string[]
   /** Saved conversation this exchange belongs to. */
   conversationId?: string
+  /** Server only: names of the tools called, used to name the agents that took part. */
+  toolsUsed?: string[]
 }
 
 export interface AskHistoryMessage {

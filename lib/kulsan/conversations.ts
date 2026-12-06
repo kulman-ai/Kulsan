@@ -2,6 +2,7 @@
 import { and, asc, desc, eq, exists, ilike, inArray, or } from "drizzle-orm"
 import { db } from "@/db"
 import { companies, knowledgeItems, kulsanConversationMessages, kulsanConversations, kulsanProjects } from "@/db/schema"
+import { agentForTool, getAgent } from "./agents"
 import type { KulsanContext } from "./knowledge"
 import type { AskResponse, ChatContextInfo, ConversationDetail, ConversationSummary, ProjectSummary, StoredAnswer, StoredMessage } from "./types"
 
@@ -27,14 +28,15 @@ export function titleFrom(message: string) {
   return text.length > 60 ? `${text.slice(0, 57)}...` : text
 }
 
-export function agentsUsed(answer: AskResponse, opts: { mode: "employee" | "leader"; skill?: string }): string[] {
-  const agents = [opts.mode === "leader" ? "Leader assistant" : "Company memory"]
-  const skills: Record<string, string> = { "document-tool": "Tool documentation", "share-method": "Method sharing", "check-quote": "Quote check", "ask-memory": "Memory search" }
-  if (opts.skill && skills[opts.skill]) agents.push(skills[opts.skill])
-  if (answer.panel.some((p) => p.type === "quote") && !agents.includes("Quote check")) agents.push("Quote check")
-  if (answer.panel.some((p) => p.type === "odoo")) agents.push("Odoo")
-  if (answer.panel.some((p) => p.type === "rule")) agents.push("Enterprise Harness")
-  return agents
+/** Only agents whose tools were really called (plus Executive in leader mode) are listed. */
+export function agentsUsed(answer: AskResponse, opts: { mode: "employee" | "leader" }): string[] {
+  const names = new Set<string>()
+  if (opts.mode === "leader") names.add(getAgent("executive")?.name ?? "Executive")
+  for (const tool of answer.toolsUsed ?? []) {
+    const agent = agentForTool(tool)
+    if (agent) names.add(agent.name)
+  }
+  return [...names]
 }
 
 export async function listConversations(ctx: KulsanContext, search?: string): Promise<ConversationSummary[]> {

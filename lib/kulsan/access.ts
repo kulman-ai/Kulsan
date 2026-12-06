@@ -53,9 +53,9 @@ export async function getMemberRoles(userIds: string[], companyId: string): Prom
 }
 
 /** Governance history (spec 2.4): every role, status and permission change goes to system_logs. */
-export async function logAccessChange(input: { actorId: string; companyId: string; message: string; resourceId?: string; details: Record<string, unknown> }) {
+export async function logAccessChange(input: { actorId: string; companyId: string; category?: string; message: string; resourceId?: string; details: Record<string, unknown> }) {
   await db.insert(systemLogs).values({
-    category: "kulsan.access",
+    category: input.category ?? "kulsan.access",
     level: "info",
     message: input.message,
     userId: input.actorId,

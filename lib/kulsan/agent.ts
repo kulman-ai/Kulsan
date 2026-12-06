@@ -2,6 +2,8 @@
 import { z } from "zod"
 import { OdooError, searchOdoo, type OdooResource, type OdooSearchResult } from "@/lib/connectors/odoo"
 import { loadOdooSession } from "@/lib/connectors/odoo-store"
+import { agentForTool } from "./agents"
+import { enabledAgentIds } from "./agents-store"
 import { getActiveRule, getHarnessVersion, type ActiveRule } from "./harness"
 import { can } from "./permissions"
 import { KNOWLEDGE_KINDS, listCompanyKnowledge, proposeKnowledge, retrieveKnowledge, type KulsanContext } from "./knowledge"
@@ -172,7 +174,9 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
   const config = llmConfig()
   if (!config) throw new AgentError(503, "The AI is not configured")
   const leader = input.mode === "leader"
-  const harnessVersion = await getHarnessVersion(ctx)
+  const [harnessVersion, enabledAgents] = await Promise.all([getHarnessVersion(ctx), enabledAgentIds(ctx.companyId)])
+  if (leader && !enabledAgents.has("executive")) throw new AgentError(503, "The Executive agent is turned off for this company.")
+  const toolsUsed = new Set<string>()
   let activeRule: ActiveRule | null | undefined
   const loadRule = async () => {
     if (activeRule === undefined) activeRule = await getActiveRule(ctx, "min_gross_margin")
@@ -229,6 +233,9 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
     } catch {
       return { error: "Arguments are not valid JSON." }
     }
+    const owner = agentForTool(name)
+    if (owner && !enabledAgents.has(owner.id)) return { error: `The ${owner.name} agent is turned off by the company admin. Tell the user.` }
+    toolsUsed.add(name)
     switch (name) {
       case "retrieveKnowledge": {
         const parsed = retrieveArgs.safeParse(args)
@@ -339,7 +346,11 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
     { role: "user", content: [input.message || "(no text)", ...extras].join("\n\n") },
   ]
 
-  const tools = leader ? LEADER_TOOLS : KULSAN_TOOLS
+  const allTools = leader ? LEADER_TOOLS : KULSAN_TOOLS
+  const tools = allTools.filter((t) => {
+    const owner = agentForTool(t.function.name)
+    return !owner || enabledAgents.has(owner.id)
+  })
   const maxRounds = leader ? MAX_ROUNDS + 1 : MAX_ROUNDS
   let text = ""
   for (let round = 1; round <= maxRounds; round++) {
@@ -383,6 +394,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
     sources: citedSources.map(({ item: _item, ...s }) => s),
     panel,
     harnessVersion,
+    toolsUsed: [...toolsUsed],
     ...(structured && { missingData: structured.missingData, actions: structured.actions }),
   }
 }

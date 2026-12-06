@@ -82,6 +82,24 @@ export const dashboardPages: SearchElement[] = [
     requiresAuth: true
   },
   {
+    name: "Agents",
+    path: "/dashboard/agents",
+    category: "Navigation",
+    section: "dashboard",
+    keywords: ["agents", "specialists", "capabilities", "odoo", "kulsan"],
+    description: "See which agents My Kulsan can call on",
+    requiresAuth: true
+  },
+  {
+    name: "Activity",
+    path: "/dashboard/activity",
+    category: "Navigation",
+    section: "dashboard",
+    keywords: ["activity", "journal", "log", "history", "audit", "kulsan"],
+    description: "Journal of changes in your company workspace",
+    requiresAuth: true
+  },
+  {
     name: "Company memory",
     path: "/dashboard/memory",
     category: "Navigation",

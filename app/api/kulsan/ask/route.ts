@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth"
 import { isOfflineDev } from "@/lib/dev/offline-mode"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { AgentError, askKulsan, llmConfig, routeKulsanQuestion } from "@/lib/kulsan/agent"
+import { enabledAgentIds } from "@/lib/kulsan/agents-store"
 import { agentsUsed, ConversationError, saveExchange } from "@/lib/kulsan/conversations"
 import { getKulsanContext } from "@/lib/kulsan/knowledge"
 import { can } from "@/lib/kulsan/permissions"
@@ -42,6 +43,10 @@ export async function POST(request: Request) {
     if (!can(context.ctx, "conversations.create")) {
       return NextResponse.json({ code: "forbidden", error: "Your role cannot use My Kulsan." }, { status: 403 })
     }
+    const enabledAgents = await enabledAgentIds(context.ctx.companyId)
+    if (mode === "leader" && !enabledAgents.has("executive")) {
+      return NextResponse.json({ code: "forbidden", error: "The Executive agent is turned off for this company." }, { status: 403 })
+    }
     if (mode === "leader" && !can(context.ctx, "strategy.use")) {
       return NextResponse.json({ code: "forbidden", error: "The leader assistant is reserved to roles with strategy access." }, { status: 403 })
     }
@@ -55,11 +60,12 @@ export async function POST(request: Request) {
     }
 
     let routedMode: AskMode = mode === "auto" ? "employee" : mode
-    if (mode === "auto" && !input.skill && input.message.trim() && can(context.ctx, "strategy.use")) {
+    if (mode === "auto" && !input.skill && input.message.trim() && can(context.ctx, "strategy.use") && enabledAgents.has("executive")) {
       routedMode = await routeKulsanQuestion(config, input)
     }
-    const answer = await askKulsan(context.ctx, { ...input, mode: routedMode })
-    const agents = agentsUsed(answer, { mode: routedMode, skill: input.skill })
+    const fullAnswer = await askKulsan(context.ctx, { ...input, mode: routedMode })
+    const { toolsUsed: _toolsUsed, ...answer } = fullAnswer
+    const agents = agentsUsed(fullAnswer, { mode: routedMode })
     let savedId: string | undefined
     try {
       savedId = await saveExchange(context.ctx, { conversationId, userText: input.message, answer, agents })

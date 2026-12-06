@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 import { ACTIVE_RULE, COLLEAGUES } from "./mock-brain"
 import type { ChatContextInfo, RuleSnapshot } from "@/lib/kulsan/types"
+import { AGENTS } from "@/lib/kulsan/agents"
 import type { CardField, CompanyCard, DraftCard, FeedItem, Message } from "./types"
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" })
@@ -515,7 +516,7 @@ export function CardPanel({ cards, feed, messages, me, projectName, onUpdateFeed
     items.map((item) => <FeedCard key={item.id} item={item} active={item.id === activeId} flash={item.id === flashId} onUpdate={(patch) => onUpdateFeed(item.id, patch)} />)
 
   const assistant = messages.filter((m) => m.role === "assistant" && !m.error)
-  const agents = unique(assistant.flatMap((m) => m.agents ?? []), (a) => a).map((name) => ({ name, answers: assistant.filter((m) => m.agents?.includes(name)).length }))
+  const agents = unique(assistant.flatMap((m) => m.agents ?? []), (a) => a).map((name) => ({ name, specialty: AGENTS.find((d) => d.name === name)?.specialty ?? null, answers: assistant.filter((m) => m.agents?.includes(name)).length }))
   const sources = unique(assistant.flatMap((m) => m.sources ?? []), (s) => `${s.kind}:${s.title}`)
   const actions = unique(assistant.flatMap((m) => m.diagnostic?.actions ?? []), (a) => a)
   const counts: Partial<Record<TabId, number>> = { memory: toReview }
@@ -573,11 +574,11 @@ export function CardPanel({ cards, feed, messages, me, projectName, onUpdateFeed
 
         <TabsContent value="agents" className="space-y-2 overflow-y-auto p-4">
           {agents.length === 0 ? (
-            <Empty>No capability used yet. They appear here as My Kulsan answers.</Empty>
+            <Empty>No agent called yet. The ones that take part in an answer appear here.</Empty>
           ) : (
             agents.map((a) => (
               <div key={a.name} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-3.5 py-3 text-sm">
-                <span className="flex min-w-0 items-center gap-2 font-medium"><Bot className="h-4 w-4 shrink-0 text-primary" /><span className="truncate">{a.name}</span></span>
+                <span className="flex min-w-0 items-center gap-2 font-medium"><Bot className="h-4 w-4 shrink-0 text-primary" /><span className="truncate">{a.name}</span>{a.specialty && <span className="truncate text-xs font-normal text-muted-foreground">{a.specialty}</span>}</span>
                 <span className="shrink-0 font-mono text-xs text-muted-foreground">{a.answers} answer{a.answers > 1 ? "s" : ""}</span>
               </div>
             ))
