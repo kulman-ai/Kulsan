@@ -83,8 +83,17 @@ export async function proposeKnowledge(ctx: KulsanContext, input: ProposeInput) 
   return row
 }
 
-function logKnowledge(ctx: KulsanContext, id: string, message: string, details: Record<string, unknown>) {
-  return logAccessChange({ actorId: ctx.userId, companyId: ctx.companyId, category: "kulsan.knowledge", message, resourceId: id, details })
+/** The journal is company-wide: titles of department and private cards stay out of it. */
+function logKnowledge(ctx: KulsanContext, item: { id: string; title: string; visibility: string }, message: string, details: Record<string, unknown>) {
+  const open = item.visibility === "company"
+  return logAccessChange({
+    actorId: ctx.userId,
+    companyId: ctx.companyId,
+    category: "kulsan.knowledge",
+    message: open ? `${message}: ${item.title}` : message,
+    resourceId: item.id,
+    details: { ...details, visibility: item.visibility, ...(open && { title: item.title }) },
+  })
 }
 
 /** Loads an item the current user authored, still proposed (RM1: only the author decides). */
@@ -108,7 +117,7 @@ export async function validateKnowledge(ctx: KulsanContext, id: string) {
     .where(and(eq(knowledgeItems.id, id), eq(knowledgeItems.authorId, ctx.userId), eq(knowledgeItems.status, "proposed")))
     .returning()
   if (!row) throw new KnowledgeError(409, "This card is already shared.")
-  await logKnowledge(ctx, row.id, `Knowledge card validated: ${row.title}`, { action: "validate", title: row.title })
+  await logKnowledge(ctx, row, "Knowledge card validated", { action: "validate" })
   return row
 }
 
@@ -285,7 +294,7 @@ export async function editValidated(ctx: KulsanContext, id: string, patch: EditP
     if (!updated) throw new KnowledgeError(409, "Someone else edited this card. Reload the page.")
     return updated
   })
-  await logKnowledge(ctx, id, `Knowledge card edited: ${row.title} (v${row.version})`, { action: "edit", title: row.title, version: row.version })
+  await logKnowledge(ctx, row, "Knowledge card edited", { action: "edit", version: row.version })
   return row
 }
 
@@ -299,7 +308,7 @@ export async function setKnowledgeArchived(ctx: KulsanContext, id: string, archi
     .set({ archived, archivedAt: archived ? new Date() : null, updatedAt: new Date() })
     .where(and(eq(knowledgeItems.id, id), eq(knowledgeItems.companyId, ctx.companyId)))
     .returning()
-  await logKnowledge(ctx, id, `Knowledge card ${archived ? "archived" : "restored"}: ${item.title}`, { action: archived ? "archive" : "unarchive", title: item.title })
+  await logKnowledge(ctx, item, `Knowledge card ${archived ? "archived" : "restored"}`, { action: archived ? "archive" : "unarchive" })
   return row
 }
 
