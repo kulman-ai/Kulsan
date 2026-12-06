@@ -1,5 +1,5 @@
 {
-  "id": "7e712fa0-8b81-4b26-9cde-e2e740887b73",
+  "id": "81358e5a-49be-4e0f-b666-a6fd3575aa08",
   "prevId": "a8e80447-53bd-4265-ab48-24a7d91a76d2",
   "version": "7",
   "dialect": "postgresql",
@@ -3004,6 +3004,13 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         },
         "reviewer_comment": {
           "name": "reviewer_comment",

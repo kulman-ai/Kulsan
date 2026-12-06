@@ -130,10 +130,10 @@ function PendingList({ rules, canApprove, onDone }: { rules: RuleView[]; canAppr
   const [commentFor, setCommentFor] = useState<string | null>(null)
   const [comment, setComment] = useState("")
 
-  async function requestChanges(id: string) {
+  async function requestChanges(id: string, revision: number) {
     setBusyId(id)
     setError(null)
-    const res = await postJson(`/api/kulsan/rules/${id}/request-changes`, { comment }, "The decision could not be saved. Try again in a moment.")
+    const res = await postJson(`/api/kulsan/rules/${id}/request-changes`, { comment, revision }, "The decision could not be saved. Try again in a moment.")
     setBusyId(null)
     if (!res.ok) return setError(res.message)
     setCommentFor(null)
@@ -141,10 +141,10 @@ function PendingList({ rules, canApprove, onDone }: { rules: RuleView[]; canAppr
     onDone()
   }
 
-  async function decide(id: string, action: "approve" | "reject") {
+  async function decide(id: string, revision: number, action: "approve" | "reject") {
     setBusyId(id)
     setError(null)
-    const res = await postJson(`/api/kulsan/rules/${id}/${action}`, undefined, "The decision could not be saved. Try again in a moment.")
+    const res = await postJson(`/api/kulsan/rules/${id}/${action}`, { revision }, "The decision could not be saved. Try again in a moment.")
     setBusyId(null)
     if (!res.ok) return setError(res.message)
     onDone()
@@ -172,11 +172,11 @@ function PendingList({ rules, canApprove, onDone }: { rules: RuleView[]; canAppr
             </p>
             {canApprove ? (
               <div className="flex flex-wrap gap-2 pt-1">
-                <Button size="sm" disabled={busyId !== null} onClick={() => decide(r.id, "approve")}>
+                <Button size="sm" disabled={busyId !== null} onClick={() => decide(r.id, r.revision, "approve")}>
                   <Check aria-hidden="true" />
                   {busyId === r.id ? "Saving…" : "Approve"}
                 </Button>
-                <Button size="sm" variant="outline" disabled={busyId !== null} onClick={() => decide(r.id, "reject")}>
+                <Button size="sm" variant="outline" disabled={busyId !== null} onClick={() => decide(r.id, r.revision, "reject")}>
                   <X aria-hidden="true" />
                   Reject
                 </Button>
@@ -194,7 +194,7 @@ function PendingList({ rules, canApprove, onDone }: { rules: RuleView[]; canAppr
             {canApprove && commentFor === r.id && (
               <div className="space-y-2">
                 <Textarea aria-label="What should change?" required maxLength={1000} rows={3} placeholder="What should the author change?" value={comment} onChange={(e) => setComment(e.target.value)} />
-                <Button size="sm" disabled={busyId !== null || !comment.trim()} onClick={() => requestChanges(r.id)}>
+                <Button size="sm" disabled={busyId !== null || !comment.trim()} onClick={() => requestChanges(r.id, r.revision)}>
                   {busyId === r.id ? "Sending…" : "Send back to the author"}
                 </Button>
               </div>

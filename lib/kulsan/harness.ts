@@ -29,6 +29,8 @@ export interface RuleView {
   createdAt: string
   approvedAt: string | null
   archivedAt: string | null
+  /** Bumped on each resubmit; decisions must quote the revision the reviewer saw. */
+  revision: number
   reviewerComment: string | null
   reviewedBy: string | null
   /** The signed-in member proposed this rule. */
@@ -76,6 +78,7 @@ function toView({ rule, proposerFirst, proposerLast, approverFirst, approverLast
     createdAt: rule.createdAt.toISOString(),
     approvedAt: rule.approvedAt?.toISOString() ?? null,
     archivedAt: rule.archivedAt?.toISOString() ?? null,
+    revision: rule.revision,
     reviewerComment: rule.reviewerComment,
     reviewedBy: fullName(reviewerFirst, reviewerLast),
     mine: rule.proposedBy === userId,
@@ -114,7 +117,7 @@ async function ownPending(ctx: KulsanContext, id: string) {
 }
 
 /** RM7: in one transaction, archive the active version of the same key and activate this one with the next version number. */
-export async function approveRule(ctx: KulsanContext, id: string) {
+export async function approveRule(ctx: KulsanContext, id: string, revision: number) {
   const rule = await ownPending(ctx, id)
   try {
     return await db.transaction(async (tx) => {
@@ -130,12 +133,12 @@ export async function approveRule(ctx: KulsanContext, id: string) {
       const [activated] = await tx
         .update(harnessRules)
         .set({ status: "active", version: Number(last) + 1, approvedBy: ctx.userId, approvedAt: now })
-        .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.status, "pending")))
-        .returning({ id: harnessRules.id, version: harnessRules.version })
-      if (!activated) throw new HarnessError(409, "This rule was already decided.")
+        .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.status, "pending"), eq(harnessRules.revision, revision)))
+        .returning({ id: harnessRules.id, version: harnessRules.version, key: harnessRules.key, label: harnessRules.label, value: harnessRules.value, unit: harnessRules.unit })
+      if (!activated) throw new HarnessError(409, "This rule changed, reload it.")
       return activated
     }).then(async (activated) => {
-      await logRule(ctx, id, `Rule approved: ${rule.label} ${rule.value} ${rule.unit} (v${activated.version})`, { action: "approve", key: rule.key, version: activated.version })
+      await logRule(ctx, id, `Rule approved: ${activated.label} ${activated.value} ${activated.unit} (v${activated.version})`, { action: "approve", key: activated.key, revision, version: activated.version })
       return activated
     })
   } catch (error) {
@@ -146,28 +149,28 @@ export async function approveRule(ctx: KulsanContext, id: string) {
   }
 }
 
-export async function rejectRule(ctx: KulsanContext, id: string) {
-  const rule = await ownPending(ctx, id)
+export async function rejectRule(ctx: KulsanContext, id: string, revision: number) {
+  await ownPending(ctx, id)
   const [row] = await db
     .update(harnessRules)
     .set({ status: "rejected" })
-    .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.status, "pending")))
-    .returning({ id: harnessRules.id })
-  if (!row) throw new HarnessError(409, "This rule was already decided.")
-  await logRule(ctx, id, `Rule rejected: ${rule.label} ${rule.value} ${rule.unit}`, { action: "reject", key: rule.key })
+    .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.status, "pending"), eq(harnessRules.revision, revision)))
+    .returning({ id: harnessRules.id, key: harnessRules.key, label: harnessRules.label, value: harnessRules.value, unit: harnessRules.unit })
+  if (!row) throw new HarnessError(409, "This rule changed, reload it.")
+  await logRule(ctx, id, `Rule rejected: ${row.label} ${row.value} ${row.unit}`, { action: "reject", key: row.key, revision })
   return row
 }
 
 /** The reviewer sends a pending rule back to its author with a comment; it stays inactive. */
-export async function requestRuleChanges(ctx: KulsanContext, id: string, comment: string) {
-  const rule = await ownPending(ctx, id)
+export async function requestRuleChanges(ctx: KulsanContext, id: string, comment: string, revision: number) {
+  await ownPending(ctx, id)
   const [row] = await db
     .update(harnessRules)
     .set({ status: "changes_requested", reviewerComment: comment, reviewedBy: ctx.userId })
-    .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.status, "pending")))
-    .returning({ id: harnessRules.id })
-  if (!row) throw new HarnessError(409, "This rule was already decided.")
-  await logRule(ctx, id, `Changes requested on rule: ${rule.label} ${rule.value} ${rule.unit}`, { action: "request_changes", key: rule.key })
+    .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.status, "pending"), eq(harnessRules.revision, revision)))
+    .returning({ id: harnessRules.id, key: harnessRules.key, label: harnessRules.label, value: harnessRules.value, unit: harnessRules.unit })
+  if (!row) throw new HarnessError(409, "This rule changed, reload it.")
+  await logRule(ctx, id, `Changes requested on rule: ${row.label} ${row.value} ${row.unit}`, { action: "request_changes", key: row.key, revision })
   return row
 }
 
@@ -176,7 +179,7 @@ export async function resubmitRule(ctx: KulsanContext, id: string, input: { labe
   if (!can(ctx, "harness.propose")) throw new HarnessError(403, "Your role cannot propose company rules.")
   const [row] = await db
     .update(harnessRules)
-    .set({ label: input.label, value: input.value, justification: input.justification, status: "pending" })
+    .set({ label: input.label, value: input.value, justification: input.justification, status: "pending", revision: sql`${harnessRules.revision} + 1`, reviewerComment: null, reviewedBy: null })
     .where(and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.proposedBy, ctx.userId), eq(harnessRules.status, "changes_requested")))
     .returning({ id: harnessRules.id, key: harnessRules.key })
   if (!row) throw new HarnessError(409, "Only the author can resubmit a rule that was sent back.")

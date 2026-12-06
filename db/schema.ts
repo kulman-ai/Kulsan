@@ -2169,6 +2169,7 @@ export const harnessRules = pgTable("harness_rules", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   approvedAt: timestamp("approved_at"),
   archivedAt: timestamp("archived_at"),
+  revision: integer("revision").default(1).notNull(),
   reviewerComment: text("reviewer_comment"),
   reviewedBy: uuid("reviewed_by").references(() => users.id),
 }, (table) => ({

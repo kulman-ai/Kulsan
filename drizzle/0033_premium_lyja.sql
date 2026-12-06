@@ -20,6 +20,7 @@ CREATE TABLE "knowledge_item_versions" (
 	"created_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "harness_rules" ADD COLUMN "revision" integer DEFAULT 1 NOT NULL;--> statement-breakpoint
 ALTER TABLE "harness_rules" ADD COLUMN "reviewer_comment" text;--> statement-breakpoint
 ALTER TABLE "harness_rules" ADD COLUMN "reviewed_by" uuid;--> statement-breakpoint
 ALTER TABLE "knowledge_items" ADD COLUMN "category" text DEFAULT 'general' NOT NULL;--> statement-breakpoint
