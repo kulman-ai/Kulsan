@@ -303,6 +303,7 @@ export async function editValidated(ctx: KulsanContext, id: string, patch: EditP
   requirePermission(ctx, "knowledge.edit", "Your role cannot edit shared cards.")
   const item = await visibleItem(ctx, id)
   if (item.status !== "validated") throw new KnowledgeError(409, "Only the author can edit a card that is not shared yet.")
+  if (item.visibility === "private" && item.authorId !== ctx.userId) throw new KnowledgeError(403, "Only its author can change a private card.")
   if (patch.visibility && patch.visibility !== item.visibility && item.authorId !== ctx.userId && ctx.access.role !== "company_admin") {
     throw new KnowledgeError(403, "Only the author or a company admin can change who sees this card.")
   }
@@ -325,6 +326,7 @@ export async function setKnowledgeArchived(ctx: KulsanContext, id: string, archi
   requirePermission(ctx, "knowledge.delete", "Your role cannot archive cards.")
   const item = await visibleItem(ctx, id)
   if (item.status !== "validated") throw new KnowledgeError(409, "Only shared cards can be archived.")
+  if (item.visibility === "private" && item.authorId !== ctx.userId) throw new KnowledgeError(403, "Only its author can change a private card.")
   const [row] = await db
     .update(knowledgeItems)
     .set({ archived, archivedAt: archived ? new Date() : null, updatedAt: new Date() })
