@@ -54,7 +54,7 @@ export function toReply(res: StoredAnswer & { message: string }): Reply {
   const diagnostic = res.missingData && res.actions
     ? { missingData: res.missingData, actions: res.actions }
     : undefined
-  return { text: res.message, sources: sources.length ? sources : undefined, newCard, newCardId, diagnostic, trace: res.trace, docs: res.docs, handover }
+  return { text: res.message, sources: sources.length ? sources : undefined, newCard, newCardId, diagnostic, trace: res.trace, docs: res.docs, handover, charts: res.charts?.length ? res.charts : undefined }
 }
 
 export async function askKulsan(input: { message: string; history: AskHistoryMessage[]; attachments: string[]; skill?: Skill["id"]; conversationId?: string }): Promise<AskResult> {

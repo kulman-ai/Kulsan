@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
 import type { ReaderDoc } from "@/lib/kulsan/types"
+import { ChartCard } from "./chart-card"
 import { SKILLS, formatSize } from "./mock-brain"
 import { StatusPill } from "./reader"
 import { AgentTrace, DocChip, docLabel } from "./trace"
@@ -170,6 +171,7 @@ export function AssistantMessage({ message, streaming, isLast, highlighted, onCi
           </p>
         )}
         <Prose text={message.text.slice(0, message.shown)} sources={message.sources} onCite={onCite} caret={streaming} />
+        {done && message.charts?.map((chart, i) => <ChartCard key={i} chart={chart} />)}
 
         {done && !message.diagnostic && onCite && message.sources && message.sources.length > 0 && (
           <ol className="mt-4 flex flex-wrap gap-1.5" aria-label="Sources">

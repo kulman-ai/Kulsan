@@ -35,7 +35,8 @@ jobs:
 
       - name: Normalize image name
         id: image
-        run: echo "image_name=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        # Fixed name: Dokploy pulls ghcr.io/kulman-ai/kulman/web even after the repo rename to Kulsan.
+        run: echo "image_name=kulman-ai/kulman" >> "$GITHUB_OUTPUT"
 
       - name: Docker meta
         id: meta

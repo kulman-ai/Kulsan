@@ -11,7 +11,7 @@ import type { QuoteAmounts } from "./quote-amounts"
 import { litellmTags, recordUsage, type UsageMeta } from "./usage"
 import { KNOWLEDGE_KINDS, listCompanyKnowledge, proposeKnowledge, retrieveKnowledge, type KulsanContext } from "./knowledge"
 import { buildLeaderPrompt, buildSystemPrompt, FINANCE_TOOLS, KULSAN_TOOLS, LEADER_TOOLS } from "./prompt"
-import type { AskHistoryMessage, AskMode, AskPanelItem, AskResponse, AskSource, KnownItem, LeaderAnswer, OdooRecordRef, ReaderDoc, TraceRef, TraceStep } from "./types"
+import type { AskHistoryMessage, AskMode, AskPanelItem, AskResponse, AskSource, ChartSpec, KnownItem, LeaderAnswer, OdooRecordRef, ReaderDoc, TraceRef, TraceStep } from "./types"
 
 const MAX_ROUNDS = 5
 // The leader answer (sources, missing data, actions) regularly needs more than 30 s once the memory holds full documents.
@@ -21,6 +21,7 @@ const LEADER_CALL = { timeoutMs: 75_000, maxTokens: 3500 }
 const ROUTING_TIMEOUT_MS = 6_000
 const MAX_HISTORY = 12
 const MAX_PROPOSALS = 1
+const MAX_CHARTS = 1
 
 export class AgentError extends Error {
   constructor(public status: 502 | 503, message: string) {
@@ -130,6 +131,15 @@ const odooArgs = z.object({
   status: z.string().optional(),
   dateFrom: z.string().optional(),
   dateTo: z.string().optional(),
+  groupBy: z.enum(["customer", "month"]).optional(),
+})
+const chartArgs = z.object({
+  type: z.enum(["bar", "line", "pie"]),
+  title: z.string().trim().min(1).max(80),
+  xLabel: z.string().trim().max(60).optional(),
+  yLabel: z.string().trim().max(60).optional(),
+  unit: z.string().trim().max(12).optional(),
+  data: z.array(z.object({ label: z.string().trim().min(1).max(40), value: z.number().finite() })).min(1).max(24),
 })
 const ODOO_ROWS_FOR_MODEL = 20
 const ODOO_RECORDS_IN_READER = 5
@@ -298,6 +308,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
   const panel: AskPanelItem[] = []
   const docs = new Map<string, ReaderDoc>()
   const trace: TraceStep[] = []
+  const charts: ChartSpec[] = []
   // The tool being run writes its human summary here; the loop turns it into one trace step.
   const current: { input?: string; result?: string; refs: TraceRef[] } = { refs: [] }
   let proposals = 0
@@ -464,11 +475,11 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
         // The Odoo account is always the signed-in user's, never something the model chose.
         const session = await loadSession()
         if (!session) return { error: "Odoo is not connected. The user can connect it in Connectors." }
-        const { resource, ...filters } = parsed.data
+        const { resource, groupBy, ...filters } = parsed.data
         describe(`Searched Odoo ${resource}${odooFilterText(filters) ? ` (${odooFilterText(filters)})` : ""}`)
         let result: OdooSearchResult
         try {
-          result = await searchOdoo(session, resource, filters, ODOO_ROWS_FOR_MODEL)
+          result = await searchOdoo(session, resource, filters, ODOO_ROWS_FOR_MODEL, groupBy)
         } catch (error) {
           if (error instanceof OdooError) return { error: error.message }
           throw error
@@ -491,8 +502,18 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
           rows: result.rows,
           totals: result.totals,
           totalsComplete: result.totalsComplete,
+          ...(result.groups && { groupedBy: groupBy, groups: result.groups }),
           note: result.count > result.rows.length ? `Only the first ${result.rows.length} of ${result.count} rows are listed; totals cover all matches${result.totalsComplete ? "" : " up to 1000"}.` : undefined,
         }
+      }
+      case "createChart": {
+        const parsed = chartArgs.safeParse(args)
+        if (!parsed.success) return { error: "type (bar, line or pie), title and 1 to 24 data points {label, value} are required." }
+        if (charts.length >= MAX_CHARTS) return { error: "Only 1 chart can be drawn per answer." }
+        charts.push(parsed.data)
+        describe(`Chart drawn: ${clip(parsed.data.title, 80)}`)
+        outcome(`${plural(parsed.data.data.length, "point")} plotted`)
+        return { ok: true, note: "The chart is shown to the user. Now write a 1-2 sentence takeaway with [n] citations." }
       }
       default:
         return { error: `Unknown tool ${name}.` }
@@ -586,6 +607,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
     trace,
     docs: [...docs.values()],
     toolsUsed: [...toolsUsed],
+    ...(charts.length > 0 && { charts }),
     ...(structured && { missingData: structured.missingData, actions: structured.actions }),
   }
 }

@@ -80,8 +80,19 @@ export interface TraceStep {
   failed?: boolean
 }
 
+/** A chart drawn by the createChart tool: aggregated numbers only. */
+export interface ChartSpec {
+  type: "bar" | "line" | "pie"
+  title: string
+  xLabel?: string
+  yLabel?: string
+  unit?: string
+  data: { label: string; value: number }[]
+}
+
 export interface AskResponse {
   message: string
+  charts?: ChartSpec[]
   sources: AskSource[]
   panel: AskPanelItem[]
   missingData?: string[]
@@ -113,6 +124,7 @@ export interface LeaderAnswer {
   harnessVersion: string
   trace: TraceStep[]
   docs: ReaderDoc[]
+  charts?: ChartSpec[]
 }
 
 export interface ConversationSummary {
@@ -150,6 +162,7 @@ export interface StoredAnswer {
   agents?: string[]
   trace?: TraceStep[]
   docs?: ReaderDoc[]
+  charts?: ChartSpec[]
 }
 
 export interface StoredMessage {

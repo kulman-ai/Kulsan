@@ -1,6 +1,6 @@
 import { BookOpen, Search, Wrench } from "lucide-react"
 import { isFinanceQuestion } from "@/lib/kulsan/finance-intent"
-import type { ReaderDoc, TraceStep } from "@/lib/kulsan/types"
+import type { ChartSpec, ReaderDoc, TraceStep } from "@/lib/kulsan/types"
 import type { Attachment, DraftCard, DiagnosticDetails, Skill, Source } from "./types"
 
 // Offline fallback for POST /api/kulsan/ask, used only when no AI is wired (RM10: shown as Demo mode).
@@ -62,6 +62,7 @@ export interface Reply {
   docs?: ReaderDoc[]
   /** Tool of the answer that only its author knows how to run. */
   handover?: string
+  charts?: ChartSpec[]
 }
 
 interface Input {

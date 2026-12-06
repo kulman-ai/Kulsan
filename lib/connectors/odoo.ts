@@ -441,8 +441,20 @@ export interface OdooSearchResult {
   totals: OdooTotal[]
   /** False when more records matched than TOTALS_CAP: totals cover only the first ones. */
   totalsComplete: boolean
+  /** Only with groupBy: sums per customer or month and currency, computed in code over the same records as totals. */
+  groups?: OdooGroup[]
 }
 
+export type OdooGroupBy = "customer" | "month"
+
+export interface OdooGroup {
+  label: string
+  currency: string | null
+  count: number
+  sums: Record<string, number>
+}
+
+const MAX_GROUPS = 24
 const TOTALS_CAP = 1000
 
 function compactValue(value: unknown): string | number | boolean | null {
@@ -483,7 +495,7 @@ function searchDomain(f: z.output<typeof odooSearchSchema>): Domain {
 }
 
 /** Filtered read-only search. Throws OdooError(400) when the filters are not allowed. */
-export async function searchOdoo(session: OdooSession, resource: OdooResource, filters: OdooSearchFilters = {}, limit = 10): Promise<OdooSearchResult> {
+export async function searchOdoo(session: OdooSession, resource: OdooResource, filters: OdooSearchFilters = {}, limit = 10, groupBy?: OdooGroupBy): Promise<OdooSearchResult> {
   const parsed = odooSearchSchema.safeParse({ ...filters, resource, limit })
   if (!parsed.success) throw new OdooError(parsed.error.issues.map((i) => i.message).join("; "), 400)
   const f = parsed.data
@@ -498,12 +510,27 @@ export async function searchOdoo(session: OdooSession, resource: OdooResource, f
 
   let totals: OdooTotal[] = []
   let totalsComplete = true
+  const byGroup = new Map<string, OdooGroup>()
   if (search.amountFields.length > 0 && count > 0) {
-    const amountFields = [...search.amountFields, "currency_id", ...(resource === "invoices" ? ["move_type"] : [])]
+    const grouped = groupBy && (resource === "quotes" || resource === "invoices") ? groupBy : undefined
+    const groupField = grouped === "customer" ? "partner_id" : grouped === "month" ? search.dateField : undefined
+    const amountFields = [...search.amountFields, "currency_id", ...(resource === "invoices" ? ["move_type"] : []), ...(groupField ? [groupField] : [])]
     const amountRows = await searchRead(session, resource, domain, amountFields, TOTALS_CAP)
     totalsComplete = count <= amountRows.length
     const byCurrency = new Map<string, OdooTotal>()
     for (const r of amountRows) {
+      if (groupField) {
+        const raw = compactValue(r[groupField])
+        const label = grouped === "month" ? (typeof raw === "string" ? raw.slice(0, 7) : "") : typeof raw === "string" ? raw : ""
+        const cur = compactValue(r.currency_id)
+        const currency = typeof cur === "string" ? cur : null
+        const key = `${label}|${currency ?? ""}`
+        const group = byGroup.get(key) ?? { label: label || "Unknown", currency, count: 0, sums: Object.fromEntries(search.amountFields.map((a) => [a, 0])) }
+        const sign = resource === "invoices" && r.move_type === "out_refund" ? -1 : 1
+        group.count += 1
+        for (const a of search.amountFields) if (typeof r[a] === "number") group.sums[a] += sign * r[a]
+        byGroup.set(key, group)
+      }
       const currency = compactValue(r.currency_id)
       const key = typeof currency === "string" ? currency : ""
       const total = byCurrency.get(key) ?? { currency: key || null, sums: Object.fromEntries(search.amountFields.map((a) => [a, 0])) }
@@ -518,7 +545,14 @@ export async function searchOdoo(session: OdooSession, resource: OdooResource, f
 
   const applied: OdooSearchFilters = { text: f.text, status: f.status, dateFrom: f.dateFrom, dateTo: f.dateTo }
   const recordIds = raw.map((r) => (typeof r.id === "number" ? r.id : null))
-  return { resource, label: spec.label, filters: applied, rows, recordIds, count, totals, totalsComplete }
+  let groups: OdooGroup[] | undefined
+  if (byGroup.size > 0) {
+    const all = [...byGroup.values()].map((g) => ({ ...g, sums: Object.fromEntries(Object.entries(g.sums).map(([k, v]) => [k, round2(v)])) }))
+    groups = groupBy === "month"
+      ? all.sort((a, b) => a.label.localeCompare(b.label)).slice(-MAX_GROUPS)
+      : all.sort((a, b) => (b.sums.amount_untaxed ?? 0) - (a.sums.amount_untaxed ?? 0)).slice(0, MAX_GROUPS)
+  }
+  return { resource, label: spec.label, filters: applied, rows, recordIds, count, totals, totalsComplete, ...(groups && { groups }) }
 }
 
 /** Re-reads records by id with the same whitelisted fields and resource domain as a search. */

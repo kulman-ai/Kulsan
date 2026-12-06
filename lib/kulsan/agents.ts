@@ -59,8 +59,8 @@ export const AGENTS: readonly AgentDefinition[] = [
     name: "Sales & Finance",
     specialty: "Commercial and finance",
     description: "Reads customers, quotes, invoices and products from the user's Odoo account.",
-    tools: ["searchOdoo"],
-    skills: ["Search customers", "Search quotes and invoices", "Total amounts due", "Search products"],
+    tools: ["searchOdoo", "createChart"],
+    skills: ["Search customers", "Search quotes and invoices", "Total amounts due", "Search products", "Draw charts"],
     permission: "agents.use",
   },
   {
