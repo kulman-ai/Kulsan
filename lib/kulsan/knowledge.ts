@@ -188,7 +188,9 @@ function searchTerms(query: string): string[] {
 }
 
 /** Company cards for everyone, department cards for the author's department, private cards for their author only. */
+// The company admin sees every card of the company, private and department ones included; everyone else gets a filtered view.
 function visibleTo(ctx: KulsanContext): SQL {
+  if (ctx.access.role === "company_admin") return sql`true`
   return or(
     eq(knowledgeItems.authorId, ctx.userId),
     eq(knowledgeItems.visibility, "company"),
