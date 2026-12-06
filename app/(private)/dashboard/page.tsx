@@ -24,11 +24,12 @@ function money(amount: number, currency: string | null) {
   }
 }
 
+// Opens My Kulsan with a skill selected (?skill=) or a finance question prefilled (?q=), never sent automatically.
 const AGENT_SHORTCUTS = [
-  { skill: "check-quote", title: "Check a quote", text: "Margin against the active company rule.", icon: Calculator },
-  { skill: "ask-memory", title: "Ask the company memory", text: "Methods, rules and know-how validated by your colleagues.", icon: BookOpen },
-  { skill: "document-tool", title: "Document a tool", text: "Turn a tool you built into a shared card.", icon: Wrench },
-  { skill: "share-method", title: "Share a method", text: "Write down how you do it so others can reuse it.", icon: Share2 },
+  { href: `/dashboard/assistant?q=${encodeURIComponent("Which customer invoices are overdue, and for how much?")}`, title: "Review my finances", text: "Invoices, quotes and margins, read live from Odoo.", icon: Calculator },
+  { href: "/dashboard/assistant?skill=ask-memory", title: "Ask the company memory", text: "Methods, rules and know-how validated by your colleagues.", icon: BookOpen },
+  { href: "/dashboard/assistant?skill=document-tool", title: "Document a tool", text: "Turn a tool you built into a shared card.", icon: Wrench },
+  { href: "/dashboard/assistant?skill=share-method", title: "Share a method", text: "Write down how you do it so others can reuse it.", icon: Share2 },
 ] as const
 
 function Kpi({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "warn" }) {
@@ -135,8 +136,8 @@ export default function DashboardPage() {
       </form>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {AGENT_SHORTCUTS.map(({ skill, title, text, icon: Icon }) => (
-          <Link key={skill} href={`/dashboard/assistant?skill=${skill}`} className="group rounded-lg border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-accent/40">
+        {AGENT_SHORTCUTS.map(({ href, title, text, icon: Icon }) => (
+          <Link key={href} href={href} className="group rounded-lg border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-accent/40">
             <Icon className="h-5 w-5 text-primary" />
             <p className="mt-2 text-sm font-medium">{title}</p>
             <p className="mt-1 text-xs text-muted-foreground">{text}</p>
