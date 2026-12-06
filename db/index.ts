@@ -19,7 +19,7 @@ function getConnectionString(): string {
     throw new Error(
       'DATABASE_URL (or DATABASE_URL_UNPOOLED) is not set. ' +
       'Configure it in Vercel → Settings → Environment Variables, then redeploy. ' +
-      'Expected format: postgresql://neondb_owner:PASSWORD@ep-calm-lab-agkv7stu-pooler.c-2.eu-central-1.aws.neon.tech/neondb?sslmode=require'
+      'Expected format: postgresql://USER:PASSWORD@HOST/DB?sslmode=require'
     );
   }
   if (url.includes('://authenticator') || url.includes('//authenticator@')) {
