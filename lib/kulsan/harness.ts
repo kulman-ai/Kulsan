@@ -212,6 +212,21 @@ export async function getActiveRule(ctx: KulsanContext, key: RuleKey): Promise<A
   }
 }
 
+/** An approved version (active or archived) of a rule of the caller's company, as a past answer used it. */
+export async function getRuleVersion(ctx: KulsanContext, key: RuleKey, version: number): Promise<ActiveRule | null> {
+  const [row] = await selectRules()
+    .where(and(eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.key, key), eq(harnessRules.version, version), inArray(harnessRules.status, ["active", "archived"])))
+    .limit(1)
+  if (!row || row.rule.version === null) return null
+  const [previous] = await db
+    .select({ value: harnessRules.value, version: harnessRules.version })
+    .from(harnessRules)
+    .where(and(eq(harnessRules.companyId, ctx.companyId), eq(harnessRules.key, key), eq(harnessRules.status, "archived"), sql`${harnessRules.version} < ${version}`))
+    .orderBy(desc(harnessRules.version))
+    .limit(1)
+  return { ...toView(row, ctx.userId), version: row.rule.version, previous: previous?.version != null ? { value: Number(previous.value), version: previous.version } : null }
+}
+
 // Harness version = number of approved rule versions of the company, so every approval moves it forward.
 export async function getHarnessVersion(ctx: KulsanContext) {
   const [{ n }] = await db

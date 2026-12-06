@@ -2,9 +2,16 @@
 import { and, asc, desc, eq, exists, ilike, inArray, or } from "drizzle-orm"
 import { db } from "@/db"
 import { companies, knowledgeItems, kulsanConversationMessages, kulsanConversations, kulsanProjects } from "@/db/schema"
+import { z } from "zod"
+import { ODOO_RESOURCES, readOdooRecords, type OdooResource } from "@/lib/connectors/odoo"
+import { loadOdooSession } from "@/lib/connectors/odoo-store"
 import { agentForTool, getAgent } from "./agents"
-import type { KulsanContext } from "./knowledge"
-import type { AskResponse, ChatContextInfo, ConversationDetail, ConversationSummary, ProjectSummary, StoredAnswer, StoredMessage } from "./types"
+import { odooSheetDoc, quoteSheetDoc, READER_CONTENT_MAX } from "./agent"
+import { getRuleVersion } from "./harness"
+import { getVisibleItems, type KulsanContext, type RetrievedItem } from "./knowledge"
+import { evaluateQuote } from "./quotes"
+import { RULE_KEYS, type RuleKey } from "./rules"
+import type { AskResponse, AskSource, ChatContextInfo, ConversationDetail, ConversationSummary, OdooRecordRef, ProjectSummary, ReaderDoc, SavedAnswer, StoredAnswer, StoredDocRef, StoredMessage, TraceRef, TraceStep } from "./types"
 
 export class ConversationError extends Error {
   constructor(public status: 404, message: string) {
@@ -39,6 +46,193 @@ export function agentsUsed(answer: AskResponse, opts: { mode: "employee" | "lead
   return [...names]
 }
 
+// ─── Saved documents: references only, rebuilt with permission checks on load ───
+
+const UNAVAILABLE = "No longer available"
+const uuidSchema = z.string().uuid()
+const DOC_KINDS: readonly string[] = ["knowledge", "rule", "sheet", "contradiction"]
+const ODOO_CHUNK = 20
+
+/** What the database may hold: new references, or old messages that still carry full docs (only kind and id are trusted). */
+type RawCards = Omit<StoredAnswer, "docs" | "trace"> & { docs?: unknown; trace?: unknown }
+interface Ref {
+  id: string
+  kind: ReaderDoc["type"]
+  odoo?: OdooRecordRef
+  topic?: string
+}
+interface Resolved {
+  docs: Map<string, ReaderDoc>
+  items: Map<string, RetrievedItem>
+  odooOk: boolean
+}
+
+const isKnowledgeSource = (s: AskSource) => s.kind !== "rule" && s.kind !== "odoo"
+
+function toDocRef(d: ReaderDoc): StoredDocRef {
+  switch (d.type) {
+    case "sheet":
+      return { kind: "sheet", id: d.id, ...(d.odoo && { odoo: d.odoo }) }
+    case "contradiction":
+      return { kind: "contradiction", id: d.id, topic: d.topic }
+    default:
+      return { kind: d.type, id: d.id }
+  }
+}
+
+const isKind = (v: unknown): v is ReaderDoc["type"] => typeof v === "string" && DOC_KINDS.includes(v)
+
+function readDocRefs(raw: unknown): Ref[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((o): Ref[] => {
+    if (typeof o !== "object" || o === null || typeof o.id !== "string") return []
+    const isNew = "kind" in o
+    const kind = isNew ? o.kind : (o as { type?: unknown }).type
+    if (!isKind(kind)) return []
+    const ref: Ref = { id: o.id, kind }
+    if (!isNew) return [ref]
+    const odoo = (o as { odoo?: { resource?: unknown; recordId?: unknown } }).odoo
+    if (odoo && typeof odoo.resource === "string" && odoo.resource in ODOO_RESOURCES && Number.isInteger(odoo.recordId) && (odoo.recordId as number) > 0) {
+      ref.odoo = { resource: odoo.resource as OdooRecordRef["resource"], recordId: odoo.recordId as number }
+    }
+    const topic = (o as { topic?: unknown }).topic
+    if (typeof topic === "string") ref.topic = topic.slice(0, 200)
+    return [ref]
+  })
+}
+
+function readTraceRefs(raw: unknown): Ref[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((step) => (typeof step === "object" && step !== null ? readDocRefs((step as { refs?: unknown }).refs).map(({ id, kind }) => ({ id, kind })) : []))
+}
+
+const sideIds = (id: string) => id.split(":").slice(1)
+
+async function resolveReferences(ctx: KulsanContext, saved: (RawCards | null)[]): Promise<Resolved> {
+  const refs = new Map<string, Ref>()
+  const sources: AskSource[] = []
+  for (const c of saved) {
+    if (!c) continue
+    for (const r of [...readDocRefs(c.docs), ...readTraceRefs(c.trace)]) if (!refs.has(r.id)) refs.set(r.id, r)
+    if (Array.isArray(c.sources)) sources.push(...c.sources)
+  }
+
+  const cardIds = new Set<string>()
+  for (const r of refs.values()) {
+    if (r.kind === "knowledge") cardIds.add(r.id)
+    if (r.kind === "contradiction") sideIds(r.id).forEach((id) => cardIds.add(id))
+  }
+  for (const s of sources) if (isKnowledgeSource(s) && typeof s.id === "string") cardIds.add(s.id)
+  const items = await getVisibleItems(ctx, [...cardIds].filter((id) => uuidSchema.safeParse(id).success))
+
+  const docs = new Map<string, ReaderDoc>()
+  const readerItem = (id: string) => {
+    const item = items.get(id)
+    return item && { ...item, content: item.content.slice(0, READER_CONTENT_MAX) }
+  }
+  const odooRefs: (Ref & { odoo: OdooRecordRef })[] = []
+  const work: Promise<void>[] = []
+
+  for (const r of refs.values()) {
+    if (r.kind === "knowledge") {
+      const item = readerItem(r.id)
+      if (item) docs.set(r.id, { type: "knowledge", id: r.id, item })
+    } else if (r.kind === "contradiction") {
+      const [a, b] = sideIds(r.id).map(readerItem)
+      if (a && b) docs.set(r.id, { type: "contradiction", id: r.id, topic: r.topic || "The two cards disagree", sides: [a, b] })
+    } else if (r.kind === "rule") {
+      const m = /^rule:([a-z_]+):v(\d+)$/.exec(r.id)
+      if (m && (RULE_KEYS as readonly string[]).includes(m[1])) {
+        work.push(
+          getRuleVersion(ctx, m[1] as RuleKey, Number(m[2])).then((rule) => {
+            if (!rule) return
+            const { label, value, unit, version, approvedBy, approvedAt, proposedBy, justification, previous } = rule
+            docs.set(r.id, { type: "rule", id: r.id, rule: { label, value, unit, version, approvedBy, approvedAt, proposedBy, justification, previous } })
+          }),
+        )
+      }
+    } else if (r.odoo && r.id.startsWith("odoo:")) {
+      odooRefs.push({ ...r, odoo: r.odoo })
+    } else {
+      const m = /^quote:(-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)$/.exec(r.id)
+      if (m) {
+        work.push(
+          evaluateQuote(ctx, { amountExclTax: Number(m[1]), directCost: Number(m[2]) }).then((result) => {
+            if ("error" in result || result.verdict === "no_rule" || result.threshold === null) return
+            docs.set(r.id, quoteSheetDoc({ ...result, threshold: result.threshold, verdict: result.verdict }))
+          }),
+        )
+      }
+    }
+  }
+
+  // Odoo is read with the signed-in user's own connection, never anyone else's.
+  let odooOk = false
+  if (odooRefs.length > 0 || sources.some((s) => s.kind === "odoo")) {
+    const session = await loadOdooSession(ctx.userId).catch(() => null)
+    odooOk = session !== null
+    if (session) {
+      const byResource = new Map<OdooResource, (Ref & { odoo: OdooRecordRef })[]>()
+      for (const r of odooRefs) byResource.set(r.odoo.resource, [...(byResource.get(r.odoo.resource) ?? []), r])
+      for (const [resource, list] of byResource) {
+        for (let i = 0; i < list.length; i += ODOO_CHUNK) {
+          const chunk = list.slice(i, i + ODOO_CHUNK)
+          work.push(
+            readOdooRecords(session, resource, chunk.map((r) => r.odoo.recordId))
+              .catch(() => new Map<number, Record<string, string | number | boolean | null>>())
+              .then((rows) => {
+                for (const r of chunk) {
+                  const row = rows.get(r.odoo.recordId)
+                  if (row) docs.set(r.id, odooSheetDoc(r.id, ODOO_RESOURCES[resource].label, row, `${ODOO_RESOURCES[resource].label} record`, r.odoo))
+                }
+              }),
+          )
+        }
+      }
+    }
+  }
+  await Promise.all(work)
+  return { docs, items, odooOk }
+}
+
+function docLabel(d: ReaderDoc) {
+  switch (d.type) {
+    case "knowledge":
+      return d.item.title
+    case "rule":
+      return `${d.rule.label} ${d.rule.value} ${d.rule.unit} (v${d.rule.version})`
+    case "sheet":
+      return d.title
+    case "contradiction":
+      return d.topic
+  }
+}
+
+function rebuildAnswer(raw: RawCards | null, resolved: Resolved): StoredAnswer | null {
+  if (!raw) return null
+  const { docs: rawDocs, trace: rawTrace, ...rest } = raw
+  const ids = new Set([...readDocRefs(rawDocs), ...readTraceRefs(rawTrace)].map((r) => r.id))
+  const docs = [...ids].flatMap((id) => resolved.docs.get(id) ?? [])
+  const refOf = (ref: TraceRef): TraceRef => {
+    const doc = resolved.docs.get(ref.id)
+    return doc ? { id: ref.id, kind: doc.type, label: docLabel(doc) } : { id: ref.id, kind: ref.kind, label: UNAVAILABLE, unavailable: true }
+  }
+  const trace = Array.isArray(rawTrace)
+    ? (rawTrace as TraceStep[]).map((step) => ({
+        ...step,
+        refs: readDocRefs(step.refs).map(({ id, kind }) => refOf({ id, kind, label: "" })),
+      }))
+    : undefined
+  const sources = (Array.isArray(rest.sources) ? rest.sources : []).map((s) => {
+    const masked = { ...s, title: UNAVAILABLE, author: "", sourceRef: null, date: null }
+    if (s.kind === "odoo") return resolved.odooOk ? s : masked
+    if (s.kind === "rule") return s
+    const item = resolved.items.get(s.id)
+    return item ? { ...s, title: item.title, author: item.author, sourceRef: item.sourceRef, date: item.validatedAt } : masked
+  })
+  return { ...rest, sources, panel: Array.isArray(rest.panel) ? rest.panel : [], docs, ...(trace && { trace }) }
+}
+
 export async function listConversations(ctx: KulsanContext, search?: string): Promise<ConversationSummary[]> {
   const q = search?.trim()
   const pattern = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : null
@@ -70,7 +264,9 @@ export async function getConversation(ctx: KulsanContext, id: string): Promise<C
   const [conv] = await db.select().from(kulsanConversations).where(and(eq(kulsanConversations.id, id), mine(ctx))).limit(1)
   if (!conv) throw new ConversationError(404, "Conversation not found.")
   const rows = await db.select().from(kulsanConversationMessages).where(eq(kulsanConversationMessages.conversationId, id)).orderBy(asc(kulsanConversationMessages.createdAt))
-  const messages: StoredMessage[] = rows.map((r) => ({ id: r.id, role: r.role === "user" ? "user" : "assistant", content: r.content, cards: (r.cards as StoredAnswer | null) ?? null }))
+  const saved = rows.map((r) => (r.cards as RawCards | null) ?? null)
+  const resolved = await resolveReferences(ctx, saved)
+  const messages: StoredMessage[] = rows.map((r, i) => ({ id: r.id, role: r.role === "user" ? "user" : "assistant", content: r.content, cards: rebuildAnswer(saved[i], resolved) }))
   const proposalIds = messages.flatMap((m) => m.cards?.panel.flatMap((p) => (p.type === "proposal" ? [p.knowledgeId] : [])) ?? [])
   const proposalStatus: ConversationDetail["proposalStatus"] = {}
   if (proposalIds.length > 0) {
@@ -93,15 +289,16 @@ export async function saveExchange(ctx: KulsanContext, input: { conversationId?:
     const [created] = await db.insert(kulsanConversations).values({ companyId: ctx.companyId, userId: ctx.userId, title: titleFrom(input.userText) }).returning({ id: kulsanConversations.id })
     id = created.id
   }
-  const stored: StoredAnswer = {
-    sources: input.answer.sources,
+  // Only references are saved: content is re-read, with permission checks, when the conversation is opened.
+  const stored: SavedAnswer = {
+    sources: input.answer.sources.map((s) => (isKnowledgeSource(s) ? { ...s, title: "", author: "", sourceRef: null, date: null } : s)),
     panel: input.answer.panel,
     missingData: input.answer.missingData,
     actions: input.answer.actions,
     harnessVersion: input.answer.harnessVersion,
     agents: input.agents,
-    trace: input.answer.trace,
-    docs: input.answer.docs,
+    trace: input.answer.trace.map((step) => ({ ...step, refs: step.refs.map((ref) => ({ id: ref.id, kind: ref.kind, label: "" })) })),
+    docs: input.answer.docs.map(toDocRef),
   }
   const now = new Date()
   await db.insert(kulsanConversationMessages).values([

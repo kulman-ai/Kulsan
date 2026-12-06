@@ -45,11 +45,16 @@ export interface RuleDoc {
   previous: { value: number; version: number } | null
 }
 
+export interface OdooRecordRef {
+  resource: "customers" | "quotes" | "invoices" | "products"
+  recordId: number
+}
+
 /** A document an agent really read, kept so the reader can reopen it. `id` is shared with trace refs and sources. */
 export type ReaderDoc =
   | { type: "knowledge"; id: string; item: KnownItem }
   | { type: "rule"; id: string; rule: RuleDoc }
-  | { type: "sheet"; id: string; title: string; subtitle: string | null; fields: { label: string; value: string }[] }
+  | { type: "sheet"; id: string; title: string; subtitle: string | null; fields: { label: string; value: string }[]; odoo?: OdooRecordRef }
   | { type: "contradiction"; id: string; topic: string; sides: [KnownItem, KnownItem] }
 
 export interface TraceRef {
@@ -57,6 +62,8 @@ export interface TraceRef {
   id: string
   kind: ReaderDoc["type"]
   label: string
+  /** Set when the document was removed or the reader may no longer see it. */
+  unavailable?: boolean
 }
 
 /** One real tool call of the agent loop. */
@@ -120,6 +127,18 @@ export interface ProjectSummary {
   name: string
   description: string | null
 }
+
+/** All that is saved of a document: a reference. Content is re-read, with permission checks, on every load. */
+export interface StoredDocRef {
+  kind: ReaderDoc["type"]
+  id: string
+  odoo?: OdooRecordRef
+  /** Contradictions only; shown when both cards are still readable. */
+  topic?: string
+}
+
+/** What is written in the database for an assistant message. */
+export type SavedAnswer = Omit<StoredAnswer, "docs" | "trace"> & { docs?: StoredDocRef[]; trace?: TraceStep[] }
 
 /** What an assistant message keeps besides its text, to rebuild the side panel on reload. */
 export interface StoredAnswer {

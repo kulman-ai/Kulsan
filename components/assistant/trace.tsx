@@ -30,8 +30,16 @@ export function docLabel(doc: ReaderDoc) {
 
 const REF_ICON: Record<ReaderDoc["type"], typeof BookOpen> = { knowledge: BookOpen, rule: Scale, sheet: Database, contradiction: AlertTriangle }
 
-export function DocChip({ doc, onOpen }: { doc: Pick<TraceRef, "id" | "kind" | "label">; onOpen: (id: string) => void }) {
+export function DocChip({ doc, onOpen }: { doc: Pick<TraceRef, "id" | "kind" | "label" | "unavailable">; onOpen: (id: string) => void }) {
   const Icon = REF_ICON[doc.kind]
+  if (doc.unavailable) {
+    return (
+      <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-dashed border-border px-2 py-1 text-xs text-muted-foreground">
+        <Icon className="h-3 w-3 shrink-0" aria-hidden />
+        <span className="truncate">{doc.label}</span>
+      </span>
+    )
+  }
   return (
     <button
       type="button"
