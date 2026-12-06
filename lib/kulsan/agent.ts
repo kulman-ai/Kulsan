@@ -3,6 +3,7 @@ import { z } from "zod"
 import { OdooError, searchOdoo, type OdooResource, type OdooSearchResult } from "@/lib/connectors/odoo"
 import { loadOdooSession } from "@/lib/connectors/odoo-store"
 import { getActiveRule, getHarnessVersion, type ActiveRule } from "./harness"
+import { can } from "./permissions"
 import { KNOWLEDGE_KINDS, listCompanyKnowledge, proposeKnowledge, retrieveKnowledge, type KulsanContext } from "./knowledge"
 import { buildLeaderPrompt, buildSystemPrompt, KULSAN_TOOLS, LEADER_TOOLS } from "./prompt"
 import { evaluateQuote } from "./quotes"
@@ -232,6 +233,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
       case "retrieveKnowledge": {
         const parsed = retrieveArgs.safeParse(args)
         if (!parsed.success) return { error: "query is required." }
+        if (!can(ctx, "brain.view")) return { items: [], note: "This user's role cannot read the company memory. Say so; do not guess." }
         const items = await retrieveKnowledge(ctx, parsed.data.query, 5)
         if (items.length === 0) return { items: [], note: "No validated item matches. Do not guess." }
         return { items: items.map((item) => ({ n: numberItem(item), title: item.title, kind: item.kind, author: item.author, team: item.team, source: item.sourceRef, validatedAt: item.validatedAt, content: item.excerpt })) }
@@ -240,6 +242,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
         const parsed = proposeArgs.safeParse(args)
         if (leader) return { error: `Unknown tool ${name}.` }
         if (!parsed.success) return { error: "title, content, kind and reason are required; kind must be one of " + KNOWLEDGE_KINDS.join(", ") }
+        if (!can(ctx, "brain.propose")) return { error: "This user's role cannot propose knowledge cards. Tell the user." }
         if (proposals >= MAX_PROPOSALS) return { error: "Only 1 card can be proposed per answer." }
         proposals += 1
         const { title, content, kind, reason, onlyAuthorKnows } = parsed.data
@@ -250,6 +253,7 @@ export async function askKulsan(ctx: KulsanContext, input: AskInput): Promise<As
       }
       case "listCompanyKnowledge": {
         if (!leader) return { error: `Unknown tool ${name}.` }
+        if (!can(ctx, "brain.view")) return { items: [], note: "This user's role cannot read the company memory. Say so; do not guess." }
         const items = (await listCompanyKnowledge(ctx)).slice(0, 20)
         if (items.length === 0) return { items: [], note: "The validated company memory is empty. Say so; do not guess." }
         return { items: items.map((item) => ({ n: numberItem(item), title: item.title, kind: item.kind, author: item.author, team: item.team, source: item.sourceRef, validatedAt: item.validatedAt, content: item.excerpt })) }

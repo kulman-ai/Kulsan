@@ -123,11 +123,11 @@ export default function AcceptInvitePage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="firstName">First Name</Label>
-                <Input id="firstName" name="firstName" required disabled={isPending} />
+                <Input id="firstName" name="firstName" defaultValue={invitation?.firstName ?? ""} required disabled={isPending} />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="lastName">Last Name</Label>
-                <Input id="lastName" name="lastName" required disabled={isPending} />
+                <Input id="lastName" name="lastName" defaultValue={invitation?.lastName ?? ""} required disabled={isPending} />
               </div>
             </div>
             <div className="grid gap-2">

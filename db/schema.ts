@@ -139,6 +139,7 @@ export const users = pgTable("users", {
   postalCode: text("postal_code"),
   country: text("country"),
   position: text("position"),
+  department: text("department"),
   profileImage: text("profile_image"), // Path to profile image in public/profiles
   companyId: uuid("company_id").references(() => companies.id), // Nullable - platform admins don't belong to a company
   emailVerified: timestamp("email_verified", { mode: "date" }),
@@ -296,8 +297,12 @@ export const userInvitations = pgTable("user_invitations", {
     .references(() => roles.id)
     .notNull(),
   invitedBy: uuid("invited_by").references(() => users.id), // Who sent the invitation
+  firstName: text("first_name"),
+  lastName: text("last_name"),
+  jobTitle: text("job_title"),
+  department: text("department"),
   token: text("token").notNull().unique(), // Unique token for accepting invitation
-  status: text("status").notNull().default("pending"), // 'pending', 'accepted', 'expired'
+  status: text("status").notNull().default("pending"), // 'pending', 'accepted', 'expired', 'revoked'
   expiresAt: timestamp("expires_at").notNull(), // Invitations expire after 7 days
   createdAt: timestamp("created_at").defaultNow().notNull(),
   acceptedAt: timestamp("accepted_at"),
@@ -2167,3 +2172,21 @@ export const quotes = pgTable("quotes", {
 
 export type Quote = typeof quotes.$inferSelect
 export type NewQuote = typeof quotes.$inferInsert
+
+// =============================================================================
+// KULSAN - Per-company overrides of the default role permissions (lib/kulsan/permissions.ts)
+// =============================================================================
+
+// The global role_permissions table cannot vary per company, hence this override table.
+export const companyRolePermissions = pgTable("company_role_permissions", {
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  role: text("role").notNull(), // KulsanRole
+  permission: text("permission").notNull(), // Permission key, e.g. 'harness.approve'
+  allowed: boolean("allowed").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.companyId, table.role, table.permission] }),
+}))
+
+export type CompanyRolePermission = typeof companyRolePermissions.$inferSelect

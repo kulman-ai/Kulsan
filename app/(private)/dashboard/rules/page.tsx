@@ -21,6 +21,7 @@ interface RulesData {
   rejected: RuleView[]
   harnessVersion: string
   canApprove: boolean
+  canPropose: boolean
 }
 
 const UNAVAILABLE = "The company rules are not available right now. Try again in a moment."
@@ -315,7 +316,11 @@ export default function RulesPage() {
         <>
           <ActiveRuleCard rule={data.active.find((r) => r.key === "min_gross_margin")} harnessVersion={data.harnessVersion} />
           <div className="grid gap-6 lg:grid-cols-2">
-            <ProposeForm onDone={load} />
+            {data.canPropose ? (
+              <ProposeForm onDone={load} />
+            ) : (
+              <StateCard icon={Scale} message="Your role can read the company rules but cannot propose one." />
+            )}
             <PendingList rules={data.pending} canApprove={data.canApprove} onDone={load} />
           </div>
           <Timeline history={data.history} />

@@ -1,160 +1,45 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { db, validateDatabaseUrl } from "@/db"
-import { users, userRoles, roles, rolePermissions, permissions, userInvitations, companies } from "@/db/schema"
-import { getCurrentUser } from "@/lib/auth"
-import { eq, and } from "drizzle-orm"
-import crypto from "crypto"
-import { emailRouter } from "@/lib/email"
-import { getPlatformConfig } from "@/lib/config"
+import { z } from "zod"
+import { validateDatabaseUrl } from "@/db"
+import { getKulsanContext } from "@/lib/kulsan/knowledge"
+import { KULSAN_ROLES, type KulsanRole } from "@/lib/kulsan/permissions"
+import { inviteMember, TeamError } from "@/lib/kulsan/team"
 
-/**
- * POST /api/users/invite
- * Invite a new user to the company
- */
+// reader/writer are still sent by the NeoSaaS company management page.
+const LEGACY_ROLES: Record<string, KulsanRole> = { reader: "employee", writer: "company_admin" }
+
+const optionalText = (max: number) => z.string().trim().max(max).optional().nullable()
+
+const bodySchema = z.object({
+  email: z.string().trim().email().max(254),
+  role: z.enum([...KULSAN_ROLES, "reader", "writer"]),
+  firstName: optionalText(80),
+  lastName: optionalText(80),
+  jobTitle: optionalText(120),
+  department: optionalText(120),
+})
+
+/** The target company always comes from the session, never from the body. */
 export async function POST(request: NextRequest) {
   try {
     validateDatabaseUrl()
-    const currentUser = await getCurrentUser()
+    const context = await getKulsanContext()
+    if (!context.ok) return NextResponse.json({ code: context.code, error: context.error }, { status: context.status })
 
-    if (!currentUser) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
-    }
+    const parsed = bodySchema.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) return NextResponse.json({ error: "A valid email and a role are required." }, { status: 400 })
+    const { role, ...rest } = parsed.data
+    const kulsanRole = LEGACY_ROLES[role] ?? (role as KulsanRole)
 
-    // Check if user is platform admin (super_admin or admin)
-    const isPlatformAdmin = currentUser.roles?.some(role => ["super_admin", "admin"].includes(role));
-
-    if (!isPlatformAdmin) {
-      const hasInvitePermission = await db
-        .select({ permissionName: permissions.name })
-        .from(userRoles)
-        .innerJoin(rolePermissions, eq(userRoles.roleId, rolePermissions.roleId))
-        .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-        .where(and(eq(userRoles.userId, currentUser.userId), eq(permissions.name, "invite")))
-        .limit(1)
-
-      if (hasInvitePermission.length === 0) {
-        return NextResponse.json({ error: "You do not have permission to invite users" }, { status: 403 })
-      }
-    }
-
-    const body = await request.json()
-    const { email, role: roleName, companyId } = body
-
-    // Validate fields
-    if (!email || !roleName) {
-      return NextResponse.json({ error: "Email and role are required" }, { status: 400 })
-    }
-
-    // Fetch fresh user data from DB to ensure we have the latest companyId
-    // (The token might be stale if the user just created a company)
-    const dbUser = await db.query.users.findFirst({
-      where: eq(users.id, currentUser.userId),
-      columns: {
-        companyId: true
-      }
-    });
-
-    // Determine target company ID
-    // If user has a company, use it. If not (platform admin), use the one provided in body.
-    const targetCompanyId = dbUser?.companyId || companyId;
-
-    if (!targetCompanyId) {
-      return NextResponse.json({ error: "Company ID is required for platform admins" }, { status: 400 })
-    }
-
-    // Validate role - only company-scope roles allowed (reader, writer)
-    // Platform roles (admin, super_admin) cannot be assigned via user invitation
-    if (!["reader", "writer"].includes(roleName)) {
-      return NextResponse.json({ error: "Invalid role. Must be reader or writer" }, { status: 400 })
-    }
-
-    const existingUser = await db.query.users.findFirst({
-      where: eq(users.email, email),
-    })
-
-    if (existingUser) {
-      return NextResponse.json({ error: "A user with this email already exists" }, { status: 409 })
-    }
-
-    const roleData = await db.query.roles.findFirst({
-      where: eq(roles.name, roleName),
-    })
-
-    if (!roleData) {
-      return NextResponse.json({ error: "Invalid role" }, { status: 400 })
-    }
-
-    const token = crypto.randomBytes(32).toString("hex")
-    const expiresAt = new Date()
-    expiresAt.setDate(expiresAt.getDate() + 7) // Expires in 7 days
-
-    const [invitation] = await db
-      .insert(userInvitations)
-      .values({
-        email,
-        companyId: targetCompanyId,
-        roleId: roleData.id,
-        invitedBy: currentUser.userId,
-        token,
-        status: "pending",
-        expiresAt,
-      })
-      .returning()
-
-    console.log(`[v0] Invitation created for ${email} with token: ${token}`)
-
-    // Send invitation email
-    try {
-      const host = request.headers.get("host") || "localhost:3000"
-      const protocol = process.env.NODE_ENV === "production" ? "https" : "http"
-      const inviteUrl = `${protocol}://${host}/auth/accept-invite?token=${token}`
-
-      // Get current user info for the inviter name
-      const inviter = await db.query.users.findFirst({
-        where: eq(users.id, currentUser.userId),
-      })
-
-      // Get company info
-      const company = await db.query.companies.findFirst({
-        where: eq(companies.id, currentUser.companyId!),
-      })
-
-      const platformConfig = await getPlatformConfig()
-
-      const result = await emailRouter.sendEmail({
-        to: [email],
-        template: "user_invitation",
-        data: {
-          email,
-          inviterName: inviter ? `${inviter.firstName} ${inviter.lastName}` : "Someone",
-          companyName: company?.name || "the team",
-          actionUrl: inviteUrl,
-          siteName: platformConfig.siteName,
-          roleName: roleName === "writer" ? "Writer (Read & Write)" : "Reader (Read only)",
-        },
-      })
-
-      if (result.success) {
-        console.log(`[v0] Invitation email sent to ${email}`)
-      } else {
-        console.warn(`[v0] user_invitation email not sent: ${result.error}`)
-      }
-    } catch (emailError) {
-      console.error("[v0] Failed to send invitation email:", emailError)
-      // Don't fail the invitation if email fails
-    }
-
+    const { invitation, emailSent } = await inviteMember(context.ctx, { ...rest, role: kulsanRole }, request.nextUrl.origin)
     return NextResponse.json({
-      invitation: {
-        id: invitation.id,
-        email: invitation.email,
-        status: invitation.status,
-        expiresAt: invitation.expiresAt,
-      },
-      message: "Invitation sent successfully",
+      invitation,
+      emailSent,
+      message: emailSent ? "Invitation sent successfully" : "Invitation created, but the email could not be sent. Resend it later.",
     })
   } catch (error) {
-    console.error("Invite user error:", error)
+    if (error instanceof TeamError) return NextResponse.json({ error: error.message }, { status: error.status })
+    console.error("[users] invite failed:", error instanceof Error ? error.message : "unknown")
     return NextResponse.json({ error: "An error occurred while inviting the user" }, { status: 500 })
   }
 }

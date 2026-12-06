@@ -3,22 +3,14 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { db } from "@/db"
 import { harnessRules, users } from "@/db/schema"
-import { hasRole } from "@/lib/auth/server"
 import type { KulsanContext } from "./knowledge"
+import { can } from "./permissions"
 import type { RuleKey } from "./rules"
 
 export class HarnessError extends Error {
   constructor(public status: 403 | 404 | 409, message: string) {
     super(message)
   }
-}
-
-// Company roles (reader, writer) are given to every member by default, so approval uses the platform admin roles.
-const APPROVER_ROLES = ["admin", "super_admin"]
-
-/** Single place deciding who approves rules and who opens the leader assistant. */
-export function canApproveRules(ctx: KulsanContext) {
-  return hasRole(ctx.userId, APPROVER_ROLES)
 }
 
 export interface RuleView {
@@ -79,6 +71,7 @@ function toView({ rule, proposerFirst, proposerLast, approverFirst, approverLast
 }
 
 export async function proposeRule(ctx: KulsanContext, input: { key: RuleKey; label: string; value: number; justification: string; sourceRef?: string | null }) {
+  if (!can(ctx, "harness.propose")) throw new HarnessError(403, "Your role cannot propose company rules.")
   const [row] = await db
     .insert(harnessRules)
     .values({
@@ -96,7 +89,7 @@ export async function proposeRule(ctx: KulsanContext, input: { key: RuleKey; lab
 }
 
 async function ownPending(ctx: KulsanContext, id: string) {
-  if (!(await canApproveRules(ctx))) throw new HarnessError(403, "Only an authorized approver can decide on a rule.")
+  if (!can(ctx, "harness.approve")) throw new HarnessError(403, "Only an authorized approver can decide on a rule.")
   const rule = await db.query.harnessRules.findFirst({
     where: and(eq(harnessRules.id, id), eq(harnessRules.companyId, ctx.companyId)),
   })

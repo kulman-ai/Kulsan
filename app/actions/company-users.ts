@@ -6,6 +6,9 @@ import { eq, and, inArray, ne } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { getCurrentUser } from "@/lib/auth"
 import { logSystemEvent } from "@/app/actions/logs"
+import { isAdmin } from "@/lib/auth/server"
+import { getKulsanContext } from "@/lib/kulsan/knowledge"
+import { can } from "@/lib/kulsan/permissions"
 
 export async function cancelInvitation(invitationId: string) {
   try {
@@ -28,9 +31,9 @@ export async function cancelInvitation(invitationId: string) {
     // In a real scenario, we should check for specific permissions
     
     // If user is platform admin, they can delete any invitation
-    const isPlatformAdmin = currentUser.roles?.some(r => ['admin', 'super_admin'].includes(r));
-    
-    if (!isPlatformAdmin && invitation.companyId !== currentUser.companyId) {
+    const context = await getKulsanContext()
+    const allowed = (await isAdmin(currentUser.userId)) || (context.ok && can(context.ctx, "users.invite", invitation.companyId))
+    if (!allowed) {
       return { success: false, error: "You do not have permission to cancel this invitation" }
     }
 
@@ -60,13 +63,11 @@ export async function removeUserFromCompany(userId: string) {
     }
 
     // Check permissions
-    const isPlatformAdmin = currentUser.roles?.some(r => ['admin', 'super_admin'].includes(r));
-    
-    if (!isPlatformAdmin) {
-        if (targetUser.companyId !== currentUser.companyId) {
-            return { success: false, error: "You can only remove users from your own company" }
+    if (!(await isAdmin(currentUser.userId))) {
+        const context = await getKulsanContext()
+        if (!context.ok || !can(context.ctx, "users.edit", targetUser.companyId)) {
+            return { success: false, error: "You can only remove users from your own company, with the users.edit permission" }
         }
-        // Also check if current user has 'manage_users' permission (omitted for brevity, assuming writer/admin role implies it or UI handles it)
     }
 
     // Incident NeoStudio du 25/10/2026 : un super admin s'est retiré lui-même de son entreprise (la corbeille était

@@ -4,8 +4,8 @@ import { getCurrentUser } from "@/lib/auth"
 import { isOfflineDev } from "@/lib/dev/offline-mode"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { AgentError, askKulsan, llmConfig, routeKulsanQuestion } from "@/lib/kulsan/agent"
-import { canApproveRules } from "@/lib/kulsan/harness"
 import { getKulsanContext } from "@/lib/kulsan/knowledge"
+import { can } from "@/lib/kulsan/permissions"
 import type { AskMode, LeaderAnswer } from "@/lib/kulsan/types"
 
 const ASK_RATE_LIMIT = { max: 30, windowMs: 15 * 60 * 1000 }
@@ -37,8 +37,11 @@ export async function POST(request: Request) {
     const context = await getKulsanContext()
     if (!context.ok) return NextResponse.json({ code: context.code, error: context.error }, { status: context.status })
     const { mode, ...input } = parsed.data
-    if (mode === "leader" && !(await canApproveRules(context.ctx))) {
-      return NextResponse.json({ code: "forbidden", error: "The leader assistant is reserved to authorized approvers." }, { status: 403 })
+    if (!can(context.ctx, "conversations.create")) {
+      return NextResponse.json({ code: "forbidden", error: "Your role cannot use My Kulsan." }, { status: 403 })
+    }
+    if (mode === "leader" && !can(context.ctx, "strategy.use")) {
+      return NextResponse.json({ code: "forbidden", error: "The leader assistant is reserved to roles with strategy access." }, { status: 403 })
     }
 
     const limit = await checkRateLimit(`kulsan-ask:user:${context.ctx.userId}`, ASK_RATE_LIMIT)
@@ -50,7 +53,7 @@ export async function POST(request: Request) {
     }
 
     let routedMode: AskMode = mode === "auto" ? "employee" : mode
-    if (mode === "auto" && !input.skill && input.message.trim() && await canApproveRules(context.ctx)) {
+    if (mode === "auto" && !input.skill && input.message.trim() && can(context.ctx, "strategy.use")) {
       routedMode = await routeKulsanQuestion(config, input)
     }
     const answer = await askKulsan(context.ctx, { ...input, mode: routedMode })

@@ -4,6 +4,8 @@ import { db } from "@/db"
 import { knowledgeItems, users } from "@/db/schema"
 import { getCurrentUser } from "@/lib/auth"
 import { isOfflineDev } from "@/lib/dev/offline-mode"
+import { loadAccess } from "./access"
+import { can, type AccessSubject, type Permission } from "./permissions"
 
 export const KNOWLEDGE_KINDS = ["method", "rule", "tool", "figure", "workaround", "improvement"] as const
 export type KnowledgeKind = (typeof KNOWLEDGE_KINDS)[number]
@@ -12,6 +14,7 @@ export interface KulsanContext {
   userId: string
   companyId: string
   userName: string
+  access: AccessSubject
 }
 
 export type ContextResult =
@@ -33,13 +36,18 @@ export async function getKulsanContext(): Promise<ContextResult> {
   })
   if (!user || !user.isActive) return { ok: false, status: 401, code: "unauthenticated", error: "Not authenticated" }
   if (!user.companyId) return { ok: false, status: 403, code: "no_company", error: NO_COMPANY_ERROR }
-  return { ok: true, ctx: { userId: user.id, companyId: user.companyId, userName: `${user.firstName} ${user.lastName}`.trim() } }
+  const access = await loadAccess(user.id, user.companyId)
+  return { ok: true, ctx: { userId: user.id, companyId: user.companyId, userName: `${user.firstName} ${user.lastName}`.trim(), access } }
 }
 
 export class KnowledgeError extends Error {
   constructor(public status: 403 | 404 | 409, message: string) {
     super(message)
   }
+}
+
+function requirePermission(ctx: KulsanContext, permission: Permission, message: string) {
+  if (!can(ctx, permission)) throw new KnowledgeError(403, message)
 }
 
 export interface ProposeInput {
@@ -51,6 +59,7 @@ export interface ProposeInput {
 }
 
 export async function proposeKnowledge(ctx: KulsanContext, input: ProposeInput) {
+  requirePermission(ctx, "brain.propose", "Your role cannot propose knowledge cards.")
   const [row] = await db
     .insert(knowledgeItems)
     .values({
@@ -68,7 +77,8 @@ export async function proposeKnowledge(ctx: KulsanContext, input: ProposeInput) 
 }
 
 /** Loads an item the current user authored, still proposed (RM1: only the author decides). */
-async function ownProposed(ctx: KulsanContext, id: string) {
+async function ownProposed(ctx: KulsanContext, id: string, permission: Permission = "brain.propose") {
+  requirePermission(ctx, permission, "Your role cannot change knowledge cards.")
   const item = await db.query.knowledgeItems.findFirst({
     where: and(eq(knowledgeItems.id, id), eq(knowledgeItems.companyId, ctx.companyId)),
   })
@@ -79,7 +89,7 @@ async function ownProposed(ctx: KulsanContext, id: string) {
 }
 
 export async function validateKnowledge(ctx: KulsanContext, id: string) {
-  await ownProposed(ctx, id)
+  await ownProposed(ctx, id, "brain.validate")
   const now = new Date()
   const [row] = await db
     .update(knowledgeItems)
@@ -132,6 +142,7 @@ function searchTerms(query: string): string[] {
 }
 
 async function searchValidated(ctx: KulsanContext, query: string, limit: number): Promise<RetrievedItem[]> {
+  requirePermission(ctx, "brain.view", "Your role cannot read the company memory.")
   const terms = searchTerms(query)
   // Score = matching words, title hits count double; ILIKE keeps partial words (plurals) without any extension.
   const score: SQL<number> = terms.length
